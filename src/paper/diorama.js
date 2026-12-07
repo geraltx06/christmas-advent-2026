@@ -1,6 +1,6 @@
 // The paper Christmas theatre: composes the cut pieces into stacked layers (back to front),
 // drives the parallax, and hands the app its mailbox. createDiorama(el) returns the API.
-import { createDefs, createPaperLayer, h, seeded, C, VIEW } from './paper'
+import { createDefs, createPaperLayer, rasterize, h, seeded, C, VIEW } from './paper'
 import * as O from './objects'
 import { createTheatre } from './theatre'
 
@@ -10,6 +10,7 @@ const LAYERS = [
   ['structures', 0.32], ['decorations', 0.36], ['ground', 0.44], ['foreground', 0.62],
 ]
 const SHIFT = 18 // px a layer with parallax 1 moves at the edge of the screen
+const BLEED = 16 // px painted past each edge so parallax never shows a seam
 const MAILBOX = { x: 1248, y: 866, height: 200 }
 
 function sky(L) {
@@ -97,9 +98,7 @@ function ground(L) {
 }
 
 function foreground(L) {
-  const mailbox = O.createMailbox({ ...MAILBOX, name: 'mailbox' })
   L.add(O.createBranch({ x: 1500, y: 846, length: 300, rotation: 196, seed: 72, snow: 0.6 }),
-    mailbox,
     O.createSnowbank({ x: 170, y: 912, width: 760, height: 100, seed: 61 }),
     O.createSnowbank({ x: 1390, y: 915, width: 720, height: 108, seed: 62 }),
     O.createSnowbank({ x: 800, y: 930, width: 900, height: 52, seed: 63, back: null }),
@@ -109,7 +108,6 @@ function foreground(L) {
     O.createBranch({ x: -30, y: 826, length: 220, rotation: -34, seed: 73, color: C.forest, snow: 0.4 }),
     O.createBranch({ x: 1660, y: 900, length: 280, rotation: 200, seed: 74, color: C.forest, snow: 0.5 }),
     O.createHolly({ x: 236, y: 850, size: 34, rotation: -8, seed: 75 }), O.createHolly({ x: 1448, y: 852, size: 30, rotation: 12, seed: 76 }))
-  return mailbox
 }
 
 export function createDiorama(root, { parallax = true } = {}) {
@@ -121,16 +119,35 @@ export function createDiorama(root, { parallax = true } = {}) {
   forests(layers.get('forest-far'), layers.get('forest-mid'))
   structures(layers.get('structures'), layers.get('decorations'))
   ground(layers.get('ground'))
-  const mailbox = foreground(layers.get('foreground'))
+  foreground(layers.get('foreground'))
+  // the mailbox stays live SVG (its door and flag move); it rides with the foreground
+  const box = createPaperLayer({ id: 'mailbox', parallax: 0.62, live: true })
+  const mailbox = O.createMailbox({ ...MAILBOX, name: 'mailbox' })
+  box.add(mailbox)
+  layers.set('mailbox', box)
   const theatre = createTheatre()
   layers.set('theatre', theatre)
   for (const L of layers.values()) root.append(L.el)
 
-  // size, and the slice mapping from the 1600x900 design onto it
-  let W = 1, H = 1
+  // size, the slice mapping from the 1600x900 design onto it, and painting the layers at that size
+  let W = 1, H = 1, job = 0, timer = 0
+  const paint = async () => {
+    const mine = ++job, dpr = Math.min(devicePixelRatio || 1, 1.5)
+    const s = Math.max(W / VIEW.w, H / VIEW.h), ox = (W - VIEW.w * s) / 2, oy = (H - VIEW.h * s) / 2
+    const box = [(-BLEED - ox) / s, (-BLEED - oy) / s, (W + 2 * BLEED) / s, (H + 2 * BLEED) / s]
+    theatre.build(W, H)
+    for (const L of layers.values()) {
+      if (mine !== job) return // a newer resize took over
+      if (!L.canvas) continue
+      const full = L === theatre
+      await rasterize(L, full ? [0, 0, W, H] : box, full ? W : W + 2 * BLEED, full ? H : H + 2 * BLEED, dpr)
+      L.el.classList.add('painted')
+    }
+  }
   const ro = new ResizeObserver(([e]) => {
     W = e.contentRect.width; H = e.contentRect.height
-    theatre.build(W, H)
+    clearTimeout(timer)
+    timer = setTimeout(paint, job ? 250 : 0)
   })
   ro.observe(root)
   const toScreen = (x, y, L = layers.get('foreground')) => {
@@ -160,7 +177,9 @@ export function createDiorama(root, { parallax = true } = {}) {
   const last = { door: -1, flag: -1 }
   const api = {
     layers,
-    find: (name) => root.querySelector(`[data-name="${name}"]`),
+    // pieces live in each layer's SVG; after moving or recolouring one, call redraw()
+    find: (name) => [...layers.values()].map((L) => L.svg.querySelector(`[data-name="${name}"]`)).find(Boolean),
+    redraw: () => paint(),
     setParallax(v) { on = v; if (!v) { target[0] = target[1] = 0; kick() } },
     setLayerVisible(id, v) { layers.get(id).el.style.visibility = v ? '' : 'hidden' },
     setDoor(v) {
@@ -181,6 +200,8 @@ export function createDiorama(root, { parallax = true } = {}) {
     },
     destroy() {
       cancelAnimationFrame(raf)
+      clearTimeout(timer)
+      job++
       removeEventListener('pointermove', move)
       ro.disconnect()
       root.replaceChildren()

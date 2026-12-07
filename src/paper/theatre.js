@@ -10,10 +10,10 @@ export function createTheatre() {
   const el = document.createElement('div')
   el.className = 'paper-layer paper-theatre'
   el.dataset.layer = 'theatre'
-  const svg = h('svg', { 'aria-hidden': 'true' })
-  el.append(svg)
+  const svg = h('svg', { 'aria-hidden': 'true' }), canvas = document.createElement('canvas')
+  el.append(canvas)
   return {
-    id: 'theatre', el, svg, parallax: 0.02, offset: [0, 0],
+    id: 'theatre', el, svg, canvas, parallax: 0.02, offset: [0, 0],
     build(w, hgt) {
       const rnd = seeded(31), vh = Math.max(54, Math.min(118, hgt * 0.12)), cw = Math.max(54, Math.min(220, w * 0.11))
       svg.setAttribute('viewBox', `0 0 ${w} ${hgt}`)

@@ -80,5 +80,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--gold); outl
 .paper-defs { position: absolute; width: 0; height: 0 }
 .paper-layer { position: absolute; inset: 0; will-change: transform }
 .paper-layer > svg { display: block; width: 100%; height: 100% }
+.paper-layer > canvas { position: absolute; left: -16px; top: -16px; width: calc(100% + 32px); height: calc(100% + 32px); opacity: 0; transition: opacity .5s }
+.paper-theatre > canvas { left: 0; top: 0; width: 100%; height: 100% }
+.paper-layer.painted > canvas { opacity: 1 }
 .paper-theatre::after { content: ''; position: absolute; inset: 0; pointer-events: none;
   box-shadow: inset 0 0 0 10px #1c110c, inset 0 0 0 12px #a77a3a, inset 0 0 0 13px rgba(0, 0, 0, .45), inset 0 0 80px 20px rgba(4, 8, 18, .5) }

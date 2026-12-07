@@ -205,11 +205,38 @@ export function piece(d, fill, { grain = 0.8, filter, ...attrs } = {}) {
 }
 
 // A layer of the diorama: its own SVG (so it can move, hide or restack on its own) in a div.
-export function createPaperLayer({ id, parallax = 0 }) {
+// Painted layers keep the SVG off-page and show a bitmap of it (see rasterize); live ones show the SVG.
+export function createPaperLayer({ id, parallax = 0, live = false }) {
   const el = document.createElement('div')
   el.className = 'paper-layer'
   el.dataset.layer = id
   const svg = h('svg', { viewBox: `0 0 ${VIEW.w} ${VIEW.h}`, preserveAspectRatio: 'xMidYMid slice', overflow: 'visible', 'aria-hidden': 'true' })
-  el.append(svg)
-  return { id, el, svg, parallax, offset: [0, 0], add(...kids) { svg.append(...kids.flat()); return this } }
+  const canvas = live ? null : document.createElement('canvas')
+  el.append(live ? svg : canvas)
+  return { id, el, svg, canvas, parallax, offset: [0, 0], add(...kids) { svg.append(...kids.flat()); return this } }
+}
+
+// Paint an off-page layer SVG into its canvas once: the filters and grain are costly to draw, so the
+// browser should only ever move finished pixels. box = [x, y, w, h] of the SVG's user space to show.
+export async function rasterize(L, box, wpx, hpx, dpr) {
+  const svg = L.svg.cloneNode(true)
+  svg.prepend(defs.cloneNode(true))
+  svg.setAttribute('viewBox', box.map(n1).join(' '))
+  svg.setAttribute('preserveAspectRatio', 'none')
+  svg.setAttribute('width', Math.round(wpx * dpr))
+  svg.setAttribute('height', Math.round(hpx * dpr))
+  const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' }))
+  try {
+    const img = new Image()
+    img.src = url
+    await img.decode()
+    const c = document.createElement('canvas')
+    c.width = Math.round(wpx * dpr); c.height = Math.round(hpx * dpr)
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
+    // swap in one go so a resize never shows a half-drawn layer
+    L.canvas.width = c.width; L.canvas.height = c.height
+    L.canvas.getContext('2d').drawImage(c, 0, 0)
+  } finally {
+    URL.revokeObjectURL(url)
+  }
 }
