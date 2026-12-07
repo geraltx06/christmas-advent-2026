@@ -1,10 +1,14 @@
-import { useMemo, useRef, useLayoutEffect } from 'react'
+import { Suspense, useMemo, useRef, useLayoutEffect } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
+import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
 import { drawLettering, drawStripes } from './lib/draw'
 import { branchTexture, branchGeometry, firLayout, seeded } from './lib/foliage'
 
 export const GROUND = -1.25
+// height of the snow above GROUND, so things out on the hills sit on it
+const groundH = (x, z) => Math.sin(x * 0.9) * Math.cos(z * 0.7) * 0.06 + Math.sin(x * 2.3 + z * 1.7) * 0.025
+  + Math.sin(x * 0.35 + 1) * Math.sin(z * 0.4) * 0.18 * Math.min(1, Math.max(0, -z - 2) / 4)
 const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 const _rand = (() => { let s = 7; return () => ((s = Math.imul(s ^ (s >>> 15), 2246822519) + 0x6d2b79f5), ((s >>> 0) % 10000) / 10000) })()
 
@@ -282,6 +286,20 @@ function SnowPile(props) {
   )
 }
 
+// "Wooden Christmas Tree Decoration with Lights" by kons127, CC BY 4.0 (credited in App)
+function WoodenTree(props) {
+  const { scene } = useGLTF('models/wooden-tree.glb')
+  useLayoutEffect(() => {
+    scene.traverse((o) => {
+      if (!o.isMesh) return
+      o.castShadow = !o.material.transparent // the bulb sheet is see-through
+      o.receiveShadow = true
+      if (o.material.emissiveMap) o.material.emissiveIntensity = 4 // push the bulbs past the bloom threshold
+    })
+  }, [scene])
+  return <primitive object={scene} {...props} />
+}
+
 // pine boughs tucked around the mailbox post, like the reference
 function Boughs({ count = 18, ...props }) {
   const { gl } = useThree()
@@ -321,9 +339,7 @@ function Ground() {
     g.rotateX(-Math.PI / 2)
     const p = g.attributes.position
     for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), z = p.getZ(i)
-      p.setY(i, Math.sin(x * 0.9) * Math.cos(z * 0.7) * 0.06 + Math.sin(x * 2.3 + z * 1.7) * 0.025
-        + Math.sin(x * 0.35 + 1) * Math.sin(z * 0.4) * 0.18 * Math.min(1, Math.max(0, -z - 2) / 4))
+      p.setY(i, groundH(p.getX(i), p.getZ(i)))
     }
     g.computeVertexNormals()
     const c = document.createElement('canvas')
@@ -351,7 +367,7 @@ function Sparkle({ count = 700 }) {
     for (let i = 0; i < count; i++) {
       pos[i * 3] = (rnd() - 0.5) * 12
       pos[i * 3 + 2] = -9 + rnd() * 11
-      pos[i * 3 + 1] = GROUND + 0.03 + Math.sin(pos[i * 3] * 0.9) * Math.cos(pos[i * 3 + 2] * 0.7) * 0.06
+      pos[i * 3 + 1] = GROUND + 0.03 + groundH(pos[i * 3], pos[i * 3 + 2])
     }
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
@@ -375,54 +391,101 @@ function Sparkle({ count = 700 }) {
 }
 
 // ---------------- background ----------------
+// Two rows of firs fading into the mist, built like the hero tree: a dark core so no sky shows
+// between the tiers, and thicker needles so the cards stay solid once mipmapped.
 function Forest() {
   const { gl } = useThree()
-  const ref = useRef()
-  const tex = useMemo(() => branchTexture(gl, { snow: 0.5, seed: 14 }), [gl])
+  const branches = useRef(), cores = useRef()
+  const tex = useMemo(() => branchTexture(gl, { snow: 0.4, seed: 14, needle: 2.2 }), [gl])
   const geo = useMemo(branchGeometry, [])
-  const mats = useMemo(() => {
-    const rnd = seeded(51), all = []
+  const core = useMemo(() => new THREE.ConeGeometry(1, 1, 12).translate(0, 0.5, 0), [])
+  const { mats, trees } = useMemo(() => {
+    const rnd = seeded(51), mats = [], trees = []
+    const plant = (x, z, h, levels, density) => {
+      const y = GROUND + groundH(x, z) - 0.05
+      const base = new THREE.Matrix4().makeTranslation(x, y, z)
+      firLayout({ height: h, radius: h * 0.34, levels, density, rnd }).mats.forEach((m) => mats.push(base.clone().multiply(m)))
+      trees.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y + h * 0.04, z), new THREE.Quaternion(), new THREE.Vector3(h * 0.17, h * 0.86, h * 0.17)))
+    }
     for (let i = 0; i < 18; i++) {
       const x = -13 + i * 1.5 + (rnd() - 0.5) * 1.2, z = -8 - rnd() * 5
-      if (x > -2.4 && x < 1.2 && z > -13) continue // room for the cottage
-      const h = 2.4 + rnd() * 2.2
-      const base = new THREE.Matrix4().makeTranslation(x, GROUND, z)
-      firLayout({ height: h, radius: h * 0.32, levels: 16, density: 9, cross: false, rnd }).mats.forEach((m) => all.push(base.clone().multiply(m)))
+      if (x > -2.4 && x < 1.2 && z > -13) continue // keep the moon clear
+      plant(x, z, 2.4 + rnd() * 2.2, 18, 10)
     }
-    return all
+    for (let i = 0; i < 24; i++) {
+      const x = -22 + i * 1.9 + (rnd() - 0.5) * 1.4
+      if (x > -4 && x < 2.5) continue // a gap for the moon to sit in
+      plant(x, -15 - rnd() * 7, 3.5 + rnd() * 3, 14, 7)
+    }
+    return { mats, trees }
   }, [])
   useLayoutEffect(() => {
-    const c = new THREE.Color('#7f9a8a')
-    mats.forEach((m, i) => { ref.current.setMatrixAt(i, m); ref.current.setColorAt(i, c) })
-    ref.current.instanceMatrix.needsUpdate = true
-    ref.current.instanceColor.needsUpdate = true
-  }, [mats])
+    const rnd = seeded(6), c = new THREE.Color()
+    mats.forEach((m, i) => {
+      branches.current.setMatrixAt(i, m)
+      branches.current.setColorAt(i, c.setHSL(0.37 + rnd() * 0.03, 0.25, 0.55 + rnd() * 0.2))
+    })
+    trees.forEach((m, i) => cores.current.setMatrixAt(i, m))
+    branches.current.instanceMatrix.needsUpdate = true
+    branches.current.instanceColor.needsUpdate = true
+    cores.current.instanceMatrix.needsUpdate = true
+  }, [mats, trees])
   return (
-    <instancedMesh ref={ref} args={[geo, null, mats.length]}>
-      <meshStandardMaterial map={tex} alphaTest={0.45} side={THREE.DoubleSide} roughness={0.9} />
-    </instancedMesh>
+    <>
+      <instancedMesh ref={cores} args={[core, null, trees.length]}>
+        <meshStandardMaterial color="#0c2216" roughness={1} />
+      </instancedMesh>
+      <instancedMesh ref={branches} args={[geo, null, mats.length]}>
+        <meshStandardMaterial map={tex} alphaTest={0.4} alphaToCoverage side={THREE.DoubleSide} roughness={0.9} />
+      </instancedMesh>
+    </>
   )
 }
 
-function Cottage(props) {
-  const win = <meshBasicMaterial color={[4.2, 2.5, 1.1]} toneMapped={false} />
-  const wood = <meshStandardMaterial color="#4e3322" roughness={0.9} />
-  const snow = <meshStandardMaterial color="#e9eef6" roughness={0.9} />
+// Night sky: deep blue overhead, hazy at the horizon (the fog colour, so the far snow melts into it), a halo round the moon.
+const HORIZON = new THREE.Color('#26375a'), ZENITH = new THREE.Color('#050a18'), MOON = new THREE.Vector3(-0.8, 8, -42)
+function Sky() {
+  // a painted moon face: limb darkening plus the soft grey seas, so it reads as the moon and not a lamp
+  const moonTex = useMemo(() => {
+    const c = document.createElement('canvas')
+    c.width = c.height = 256
+    const x = c.getContext('2d'), rnd = seeded(12)
+    const g = x.createRadialGradient(118, 118, 10, 128, 128, 128)
+    g.addColorStop(0, '#fbf8f0'); g.addColorStop(0.85, '#e6e2d8'); g.addColorStop(1, '#cfcabe')
+    x.fillStyle = g
+    x.beginPath(); x.arc(128, 128, 127, 0, Math.PI * 2); x.fill()
+    x.save(); x.clip()
+    for (let i = 0; i < 26; i++) {
+      const cx = 70 + rnd() * 110 - (i < 14 ? 20 : -10), cy = 60 + rnd() * 120, r = 10 + rnd() * 34
+      const b = x.createRadialGradient(cx, cy, 0, cx, cy, r)
+      b.addColorStop(0, `rgba(120,122,128,${0.12 + rnd() * 0.16})`); b.addColorStop(1, 'rgba(120,122,128,0)')
+      x.fillStyle = b; x.fillRect(cx - r, cy - r, r * 2, r * 2)
+    }
+    x.restore()
+    const t = new THREE.CanvasTexture(c)
+    t.colorSpace = THREE.SRGBColorSpace
+    return t
+  }, [])
+  const mat = useMemo(() => new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false,
+    uniforms: { horizon: { value: HORIZON }, zenith: { value: ZENITH }, glow: { value: new THREE.Color('#8fa6dc') }, moon: { value: MOON.clone().normalize() } },
+    vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform vec3 horizon, zenith, glow, moon; varying vec3 vDir;
+      void main() {
+        vec3 d = normalize(vDir);
+        vec3 c = mix(horizon, zenith, pow(clamp(d.y, 0.0, 1.0), 0.3));
+        float m = max(dot(d, moon), 0.0);
+        gl_FragColor = vec4(c + glow * (pow(m, 400.0) * 0.6 + pow(m, 30.0) * 0.18 + pow(m, 4.0) * 0.05), 1.0);
+      }`,
+  }), [])
   return (
-    <group {...props}>
-      <mesh position={[0, 0.5, 0]} castShadow receiveShadow><boxGeometry args={[1.6, 1, 1.2]} />{wood}</mesh>
-      {[-1, 1].map((s) => (
-        <group key={s}>
-          <mesh position={[0, 1.27, s * 0.33]} rotation={[s * 0.85, 0, 0]}><boxGeometry args={[1.8, 0.06, 0.92]} /><meshStandardMaterial color="#3a2a22" roughness={0.9} /></mesh>
-          <mesh position={[0, 1.31, s * 0.31]} rotation={[s * 0.85, 0, 0]}><boxGeometry args={[1.82, 0.07, 0.9]} />{snow}</mesh>
-        </group>
-      ))}
-      <mesh position={[0.5, 1.5, -0.2]}><boxGeometry args={[0.2, 0.5, 0.2]} /><meshStandardMaterial color="#5a4036" roughness={0.9} /></mesh>
-      {[-0.45, 0.45].map((x) => <mesh key={x} position={[x, 0.55, 0.605]}><planeGeometry args={[0.28, 0.3]} />{win}</mesh>)}
-      <mesh position={[0, 0.3, 0.605]}><planeGeometry args={[0.26, 0.6]} /><meshStandardMaterial color="#2c1d14" /></mesh>
-      <mesh position={[0, 0.66, 0.61]}><circleGeometry args={[0.08, 20]} /><meshStandardMaterial color="#244a2e" roughness={0.8} /></mesh>
-      <pointLight position={[0, 0.6, 1.2]} color="#ffb060" intensity={3} distance={4} decay={2} />
-    </group>
+    <>
+      <mesh material={mat}><sphereGeometry args={[50, 48, 24]} /></mesh>
+      <mesh position={MOON} onUpdate={(m) => m.lookAt(0, 0.2, 5)}>
+        <circleGeometry args={[0.85, 48]} />
+        <meshBasicMaterial map={moonTex} color={[1.4, 1.4, 1.32]} transparent toneMapped={false} fog={false} />
+      </mesh>
+    </>
   )
 }
 
@@ -469,18 +532,16 @@ export default function World({ ctrl }) {
   const s = THREE.MathUtils.clamp(size.width / size.height / 1.5, 0.5, 1)
   return (
     <>
-      <color attach="background" args={['#0d1730']} />
-      <fog attach="fog" args={['#0d1730', 8, 22]} />
-      <mesh position={[-4.5, 4.6, -15]}>
-        <sphereGeometry args={[0.55, 32, 16]} />
-        <meshBasicMaterial color={[2.2, 2.2, 2.0]} toneMapped={false} fog={false} />
-      </mesh>
+      <fogExp2 attach="fog" args={[HORIZON, 0.05]} />
+      <Sky />
       <Ground />
       <Sparkle />
       <Forest />
-      <Cottage position={[-0.6, GROUND, -11]} rotation={[0, 0.25, 0]} />
       <Tree position={[-2.3 * s, GROUND, -3.0]} />
       <Mailbox ctrl={ctrl} position={[1.95 * s, GROUND, -1.6]} rotation={[0, -0.75, 0]} />
+      <Suspense fallback={null}>
+        <WoodenTree position={[-1.4 * s, GROUND - 0.01, -1.4]} rotation={[0, 0.35, 0]} scale={4.5} />
+      </Suspense>
       <Snow />
     </>
   )

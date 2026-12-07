@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useRef } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
 import { Environment, Lightformer } from '@react-three/drei'
-import { EffectComposer, Bloom, ToneMapping, Vignette } from '@react-three/postprocessing'
+import { EffectComposer, Bloom, DepthOfField, ToneMapping, Vignette } from '@react-three/postprocessing'
 import { ToneMappingMode } from 'postprocessing'
 import * as THREE from 'three'
 import Postcard from './Postcard'
@@ -87,25 +87,29 @@ export default function Stage({ ctrl, children, ...cardProps }) {
         onPointerMissed={() => ctrl.lifted && ctrl.setLifted(false)}
       >
         <Rig ctrl={ctrl} />
-        <hemisphereLight args={['#a9bde6', '#e6ecf6', 0.6]} />
+        {/* night: cool moonlight from behind as the key, warm lamplight only on the card in your hands */}
+        <hemisphereLight args={['#6d86c6', '#1a2236', 0.35]} />
         <directionalLight
-          position={[2, 3.5, 4.5]} intensity={2.3} color="#fff1dd" castShadow
+          position={[-2, 7, -9]} intensity={1.4} color="#a9c1ff" castShadow
           shadow-mapSize={[2048, 2048]} shadow-bias={-0.0003} shadow-normalBias={0.02}
-          shadow-camera-left={-4} shadow-camera-right={4} shadow-camera-top={4} shadow-camera-bottom={-4}
-          shadow-camera-near={0.5} shadow-camera-far={16}
+          shadow-camera-left={-5} shadow-camera-right={5} shadow-camera-top={5} shadow-camera-bottom={-5}
+          shadow-camera-near={1} shadow-camera-far={30}
         />
-        <directionalLight position={[-3, 4, -6]} intensity={0.9} color="#9db6ff" />
+        <spotLight position={[-1.6, 2.2, 5.2]} angle={0.32} penumbra={0.9} intensity={65} color="#ffd9a8" />
         <Environment resolution={256} frames={1}>
-          <Lightformer intensity={2.2} color="#ffe2b8" position={[0, 3, 4]} scale={[6, 3, 1]} />
-          <Lightformer intensity={1.2} color="#9fb5ff" position={[-5, 1, -1]} rotation-y={Math.PI / 2} scale={[8, 4, 1]} />
-          <Lightformer intensity={1.6} color="#ffb36b" position={[5, 0, 1]} rotation-y={-Math.PI / 2} scale={[4, 3, 1]} />
-          <Lightformer intensity={0.6} color="#ffffff" position={[0, -4, 0]} rotation-x={-Math.PI / 2} scale={[10, 10, 1]} />
+          <color attach="background" args={['#05080f']} />
+          <Lightformer form="circle" intensity={4} color="#c9d8ff" position={[-1, 6, -10]} scale={3} />
+          <Lightformer intensity={0.5} color="#5d7bc4" position={[0, 6, 0]} rotation-x={Math.PI / 2} scale={[20, 20, 1]} />
+          <Lightformer intensity={1.2} color="#ffb36b" position={[-5, 0, 0]} rotation-y={Math.PI / 2} scale={[3, 3, 1]} />
+          <Lightformer intensity={0.6} color="#ffe2b8" position={[0, 1, 5]} scale={[4, 2, 1]} />
+          <Lightformer intensity={0.35} color="#dfe8ff" position={[0, -4, 0]} rotation-x={-Math.PI / 2} scale={[20, 20, 1]} />
         </Environment>
         <Suspense fallback={null}>
           <World ctrl={ctrl} />
           <Postcard ctrl={ctrl} {...cardProps} />
         </Suspense>
         <EffectComposer multisampling={4}>
+          <DepthOfField target={[0, 0, 0]} focusRange={7} bokehScale={2} />
           <Bloom mipmapBlur luminanceThreshold={1} intensity={0.85} radius={0.72} />
           <ToneMapping mode={ToneMappingMode.NEUTRAL} />
           <Vignette offset={0.32} darkness={0.55} />

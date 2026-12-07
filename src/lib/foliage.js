@@ -10,7 +10,8 @@ export function seeded(seed = 7) {
 }
 
 // A painted fir branch on a transparent card: base at the bottom, tip at the top.
-export function branchTexture(gl, { snow = 0.35, seed = 3 } = {}) {
+// needle > 1 thickens the needles so far trees keep their coverage once mipmapped
+export function branchTexture(gl, { snow = 0.35, seed = 3, needle = 1 } = {}) {
   const rnd = seeded(seed)
   const W = 256, H = 512
   const c = document.createElement('canvas')
@@ -36,7 +37,7 @@ export function branchTexture(gl, { snow = 0.35, seed = 3 } = {}) {
         const a = dir + side * (0.75 + rnd() * 0.35)
         const len = (sw > 3 ? 30 : 24) * (1 - t * 0.45) * (0.8 + rnd() * 0.4)
         x.strokeStyle = greens[Math.floor(rnd() * greens.length)]
-        x.lineWidth = 1.6 + rnd() * 1.2
+        x.lineWidth = (1.6 + rnd() * 1.2) * needle
         x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(a) * len, py + Math.sin(a) * len); x.stroke()
         if (rnd() < 0.08) tops.push([px + Math.cos(a) * len * 0.5, py + Math.sin(a) * len * 0.5])
       }
@@ -80,7 +81,7 @@ export function branchGeometry() {
 }
 
 // Lay out a fir: returns instance matrices plus a few branch tips for decorations.
-export function firLayout({ height = 3.3, radius = 1.2, levels = 34, density = 12, cross = true, rnd = seeded(11) }) {
+export function firLayout({ height = 3.3, radius = 1.2, levels = 34, density = 12, rnd = seeded(11) }) {
   const o = new THREE.Object3D()
   const mats = [], tips = []
   for (let l = 0; l < levels; l++) {
@@ -94,7 +95,7 @@ export function firLayout({ height = 3.3, radius = 1.2, levels = 34, density = 1
       const w = 0.22 + L * 0.3
       const droop = 0.12 + (1 - rel) * 0.38 + rnd() * 0.12
       const roll = (rnd() - 0.5) * 0.5
-      for (let k = 0; k < (cross ? 2 : 1); k++) {
+      for (let k = 0; k < 2; k++) {
         o.position.set(0, y, 0)
         o.rotation.set(-droop, -a - Math.PI / 2, roll + k * Math.PI / 2, 'YXZ')
         o.scale.set(k ? w * 0.6 : w, 1, L)

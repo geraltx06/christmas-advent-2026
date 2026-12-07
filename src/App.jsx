@@ -185,6 +185,10 @@ export default function App() {
           <span className="mark">Twelve Days</span>
           <span className="sub">Day {day.n} · {day.line}</span>
         </div>
+        <p className="credit">
+          <a href="https://sketchfab.com/3d-models/wooden-christmas-tree-decoration-with-lights-c59b8862339f45a29162049af7856c3d" target="_blank" rel="noopener">Wooden tree</a> by kons127,{' '}
+          <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>
+        </p>
 
         <textarea ref={field} className="ghost-input" aria-label={editing ? `Writing ${editing}` : 'Card text'}
           value={editing ? card[editing] : ''} onChange={onType} onKeyDown={onKey} onBlur={onBlur}
