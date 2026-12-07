@@ -81,7 +81,7 @@ export default function Stage({ ctrl, children, ...cardProps }) {
     <div className="stage" ref={wrap}>
       <Canvas
         shadows
-        dpr={[1, 2]}
+        dpr={[1, 1.5]}
         camera={{ fov: 30, position: [0, 0.22, 4], near: 0.1, far: 60 }}
         gl={{ antialias: false, powerPreference: 'high-performance' }}
         onPointerMissed={() => ctrl.lifted && ctrl.setLifted(false)}

@@ -181,7 +181,7 @@ function Bow(props) {
 const TREE_H = 3.3
 function Tree(props) {
   const { gl } = useThree()
-  const branches = useRef(), bulbs = useRef()
+  const branches = useRef(), bulbs = useRef(), balls = useRef(), caps = useRef()
   const tex = useMemo(() => branchTexture(gl, { snow: 0.12, seed: 5 }), [gl])
   const geo = useMemo(branchGeometry, [])
   const { mats, baubles, lights } = useMemo(() => {
@@ -208,7 +208,17 @@ function Tree(props) {
     const o = new THREE.Object3D()
     lights.forEach((p, i) => { o.position.set(...p); o.updateMatrix(); bulbs.current.setMatrixAt(i, o.matrix) })
     bulbs.current.instanceMatrix.needsUpdate = true
-  }, [mats, lights, tint])
+    // baubles and their caps: one draw call each instead of one per bauble
+    baubles.forEach((b, i) => {
+      o.position.set(...b.p); o.scale.setScalar(b.s); o.updateMatrix()
+      balls.current.setMatrixAt(i, o.matrix)
+      balls.current.setColorAt(i, tint.set(b.c))
+      o.position.y += b.s * 0.98; o.updateMatrix()
+      caps.current.setMatrixAt(i, o.matrix)
+    })
+    balls.current.instanceMatrix.needsUpdate = caps.current.instanceMatrix.needsUpdate = true
+    balls.current.instanceColor.needsUpdate = true
+  }, [mats, lights, baubles, tint])
   useFrame(({ clock }) => {
     const t = clock.elapsedTime
     for (let i = 0; i < lights.length; i++) {
@@ -242,18 +252,14 @@ function Tree(props) {
       <instancedMesh ref={branches} args={[geo, null, mats.length]} castShadow receiveShadow>
         <meshStandardMaterial map={tex} alphaTest={0.45} side={THREE.DoubleSide} roughness={0.8} />
       </instancedMesh>
-      {baubles.map((b, i) => (
-        <group key={i} position={b.p}>
-          <mesh castShadow>
-            <sphereGeometry args={[b.s, 32, 24]} />
-            <meshPhysicalMaterial color={b.c} metalness={0.7} roughness={0.12} clearcoat={1} clearcoatRoughness={0.05} envMapIntensity={1.6} />
-          </mesh>
-          <mesh position={[0, b.s * 0.98, 0]}>
-            <cylinderGeometry args={[b.s * 0.25, b.s * 0.25, b.s * 0.3, 12]} />
-            <meshStandardMaterial color="#c9a04a" metalness={0.9} roughness={0.3} />
-          </mesh>
-        </group>
-      ))}
+      <instancedMesh ref={balls} args={[null, null, baubles.length]}>
+        <sphereGeometry args={[1, 20, 14]} />
+        <meshPhysicalMaterial metalness={0.7} roughness={0.12} clearcoat={1} clearcoatRoughness={0.05} envMapIntensity={1.6} />
+      </instancedMesh>
+      <instancedMesh ref={caps} args={[null, null, baubles.length]}>
+        <cylinderGeometry args={[0.25, 0.25, 0.3, 8]} />
+        <meshStandardMaterial color="#c9a04a" metalness={0.9} roughness={0.3} />
+      </instancedMesh>
       <instancedMesh ref={bulbs} args={[null, null, lights.length]}>
         <sphereGeometry args={[0.016, 10, 8]} />
         <meshBasicMaterial toneMapped={false} />
@@ -335,7 +341,7 @@ function Boughs({ count = 18, ...props }) {
 function Ground() {
   const { gl } = useThree()
   const { geo, bump } = useMemo(() => {
-    const g = new THREE.PlaneGeometry(60, 60, 200, 200)
+    const g = new THREE.PlaneGeometry(60, 60, 120, 120)
     g.rotateX(-Math.PI / 2)
     const p = g.attributes.position
     for (let i = 0; i < p.count; i++) {
@@ -410,12 +416,12 @@ function Forest() {
     for (let i = 0; i < 18; i++) {
       const x = -13 + i * 1.5 + (rnd() - 0.5) * 1.2, z = -8 - rnd() * 5
       if (x > -2.4 && x < 1.2 && z > -13) continue // keep the moon clear
-      plant(x, z, 2.4 + rnd() * 2.2, 18, 10)
+      plant(x, z, 2.4 + rnd() * 2.2, 15, 8)
     }
     for (let i = 0; i < 24; i++) {
       const x = -22 + i * 1.9 + (rnd() - 0.5) * 1.4
       if (x > -4 && x < 2.5) continue // a gap for the moon to sit in
-      plant(x, -15 - rnd() * 7, 3.5 + rnd() * 3, 14, 7)
+      plant(x, -15 - rnd() * 7, 3.5 + rnd() * 3, 10, 5)
     }
     return { mats, trees }
   }, [])
