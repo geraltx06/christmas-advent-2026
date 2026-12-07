@@ -1,0 +1,44 @@
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
+import * as THREE from 'three'
+import { createDiorama } from './paper/diorama'
+
+const still = typeof matchMedia !== 'undefined' && (matchMedia('(prefers-reduced-motion: reduce)').matches || new URLSearchParams(location.search).get('parallax') === 'off')
+
+// The paper-cut theatre behind the card: plain DOM under the transparent canvas.
+export default function Diorama({ ctrl }) {
+  const ref = useRef()
+  useEffect(() => {
+    const d = createDiorama(ref.current, { parallax: !still })
+    ctrl.diorama = d
+    return () => { d.destroy(); ctrl.diorama = null }
+  }, [ctrl])
+  return <div ref={ref} />
+}
+
+// Inside the canvas, standing in for the 3D mailbox: eases the paper door and flag, and aims
+// the posting flight at the paper mail slot (far enough back that the shrunken card fits it).
+const SLOT_DIST = 8.2
+export function PaperMailbox({ ctrl }) {
+  const { camera, size } = useThree()
+  const dir = useMemo(() => new THREE.Vector3(), [])
+  useLayoutEffect(() => {
+    ctrl.slot = new THREE.Vector3()
+    ctrl.slotOut = new THREE.Vector3()
+    ctrl.slotQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.2, -0.7, 0.15))
+  }, [ctrl])
+  useFrame((_, dt) => {
+    ctrl.door += (ctrl.doorTo - ctrl.door) * (1 - Math.exp(-dt * 7))
+    ctrl.flag += (ctrl.flagTo - ctrl.flag) * (1 - Math.exp(-dt * 5))
+    const d = ctrl.diorama
+    if (!d) return
+    d.setDoor(ctrl.door)
+    d.setFlag(ctrl.flag)
+    const [sx, sy] = d.mailboxSlot()
+    dir.set((sx / size.width) * 2 - 1, -(sy / size.height) * 2 + 1, 0.5).unproject(camera).sub(camera.position).normalize()
+    ctrl.slot.copy(camera.position).addScaledVector(dir, SLOT_DIST)
+    ctrl.slotOut.copy(camera.position).addScaledVector(dir, SLOT_DIST - 2)
+    ctrl.slotOut.y += 0.3
+  })
+  return null
+}

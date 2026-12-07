@@ -6,6 +6,8 @@ import { ToneMappingMode } from 'postprocessing'
 import * as THREE from 'three'
 import Postcard from './Postcard'
 import World from './World'
+import Diorama, { PaperMailbox } from './Diorama'
+import { PAPER } from './lib/scene'
 
 const TAN = Math.tan(THREE.MathUtils.degToRad(15))
 
@@ -51,7 +53,7 @@ export default function Stage({ ctrl, children, ...cardProps }) {
       if (e.button > 0 || ctrl.flight > 0.01 || ctrl.lifted) return
       const c = ctrl
       el.style.cursor = ''
-      c.drag = true; c.lx = e.clientX; c.ly = e.clientY; c.lt = performance.now()
+      c.drag = true; c.lx = c.x0 = e.clientX; c.ly = c.y0 = e.clientY; c.lt = performance.now()
       c.vy = 0; c.vx = 0
       el.classList.add('grabbing')
       window.addEventListener('pointermove', move)
@@ -61,6 +63,11 @@ export default function Stage({ ctrl, children, ...cardProps }) {
       const r = el.getBoundingClientRect()
       ctrl.hx = ((e.clientX - r.left) / r.width) * 2 - 1
       ctrl.hy = ((e.clientY - r.top) / r.height) * 2 - 1
+      // the paper mailbox lives in the DOM under the canvas, so hover is tested by position
+      if (ctrl.diorama) {
+        const over = !!ctrl.onMailbox && ctrl.diorama.hitMailbox(e.clientX - r.left, e.clientY - r.top)
+        if (over !== ctrl.overMailbox) { ctrl.overMailbox = over; ctrl.setCursor(over ? 'pointer' : null) }
+      }
     }
     const leave = () => { ctrl.hx = 0; ctrl.hy = 0 }
     const wheel = (e) => { ctrl.zoom = THREE.MathUtils.clamp(ctrl.zoom * (1 + e.deltaY * 0.001), 0.72, 1.35) }
@@ -77,16 +84,32 @@ export default function Stage({ ctrl, children, ...cardProps }) {
     }
   }, [ctrl])
 
+  const missed = (e) => {
+    const d = ctrl.diorama, r = wrap.current.getBoundingClientRect()
+    const tap = Math.hypot(e.clientX - (ctrl.x0 ?? e.clientX), e.clientY - (ctrl.y0 ?? e.clientY)) < 6
+    if (d && tap && ctrl.onMailbox && d.hitMailbox(e.clientX - r.left, e.clientY - r.top)) ctrl.onMailbox()
+    else if (ctrl.lifted) ctrl.setLifted(false)
+  }
+
   return (
     <div className="stage" ref={wrap}>
+      {PAPER && <Diorama ctrl={ctrl} />}
       <Canvas
-        shadows
+        shadows={!PAPER}
         dpr={[1, 1.5]}
         camera={{ fov: 30, position: [0, 0.22, 4], near: 0.1, far: 60 }}
-        gl={{ antialias: false, powerPreference: 'high-performance' }}
-        onPointerMissed={() => ctrl.lifted && ctrl.setLifted(false)}
+        gl={PAPER ? { alpha: true, antialias: true, powerPreference: 'high-performance' } : { antialias: false, powerPreference: 'high-performance' }}
+        onCreated={PAPER ? ({ gl }) => { gl.toneMapping = THREE.NeutralToneMapping } : undefined}
+        onPointerMissed={missed}
       >
         <Rig ctrl={ctrl} />
+        {PAPER ? (
+          // the card in warm room light from the upper left, matching the paper's shadows
+          <>
+            <hemisphereLight args={['#e4e9f5', '#4a3a36', 0.75]} />
+            <directionalLight position={[-3, 4, 5]} intensity={2.3} color="#fff0dc" />
+          </>
+        ) : (<>
         {/* night: cool moonlight from behind as the key, warm lamplight only on the card in your hands */}
         <hemisphereLight args={['#6d86c6', '#1a2236', 0.35]} />
         <directionalLight
@@ -96,6 +119,7 @@ export default function Stage({ ctrl, children, ...cardProps }) {
           shadow-camera-near={1} shadow-camera-far={30}
         />
         <spotLight position={[-1.6, 2.2, 5.2]} angle={0.32} penumbra={0.9} intensity={65} color="#ffd9a8" />
+        </>)}
         <Environment resolution={256} frames={1}>
           <color attach="background" args={['#05080f']} />
           <Lightformer form="circle" intensity={4} color="#c9d8ff" position={[-1, 6, -10]} scale={3} />
@@ -105,15 +129,15 @@ export default function Stage({ ctrl, children, ...cardProps }) {
           <Lightformer intensity={0.35} color="#dfe8ff" position={[0, -4, 0]} rotation-x={-Math.PI / 2} scale={[20, 20, 1]} />
         </Environment>
         <Suspense fallback={null}>
-          <World ctrl={ctrl} />
+          {PAPER ? <PaperMailbox ctrl={ctrl} /> : <World ctrl={ctrl} />}
           <Postcard ctrl={ctrl} {...cardProps} />
         </Suspense>
-        <EffectComposer multisampling={4}>
+        {!PAPER && <EffectComposer multisampling={4}>
           <DepthOfField target={[0, 0, 0]} focusRange={7} bokehScale={2} />
           <Bloom mipmapBlur luminanceThreshold={1} intensity={0.85} radius={0.72} />
           <ToneMapping mode={ToneMappingMode.NEUTRAL} />
           <Vignette offset={0.32} darkness={0.55} />
-        </EffectComposer>
+        </EffectComposer>}
       </Canvas>
       {children}
     </div>

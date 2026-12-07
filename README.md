@@ -10,6 +10,7 @@ A 3D postcard advent calendar. Vite + React + React Three Fiber.
 - `src/lib/days.js`: unlock dates (guess: Dec 14 to 25) and the `PREVIEW_ALL` switch.
 - `src/lib/share.js`: the whole card lives in the link (`#c-...`), no backend.
 - `src/Postcard.jsx`: card, paper flex, polaroid, mailbox flight. `src/World.jsx`: tree, mailbox, snow.
+- `src/paper/`: the paper-cut theatre behind the card (SVG layers, no WebGL). It is the default world; `?world=3d` brings back the 3D night scene. `paper.html` shows the diorama on its own; `?parallax=off` holds it still.
 
 ## Credits
 
