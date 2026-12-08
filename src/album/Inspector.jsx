@@ -7,6 +7,7 @@ import { SLOTS, shownName, shownShort } from './stamps'
 
 const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 const EASE = 'cubic-bezier(.2,.8,.2,1)'
+const clampN = (v, a, b) => Math.min(b, Math.max(a, v))
 
 function useSize() {
   const get = () => {
@@ -67,6 +68,9 @@ export default function Inspector({ start, rectFor, onClose, onFocus }) {
   const lift = useRef()
   const tilt = useRef()
   const drag = useRef(null)
+  const pointer = useRef([0, 0])
+  const tiltRaf = useRef(0)
+  const tiltBox = useRef(null)
 
   // fly in from the sleeve
   useLayoutEffect(() => {
@@ -84,7 +88,8 @@ export default function Inspector({ start, rectFor, onClose, onFocus }) {
     })
   }, [])
 
-  useEffect(() => { onFocus?.(SLOTS[idx].id) }, [idx])
+  useEffect(() => { onFocus?.(SLOTS[idx].id); tiltBox.current = null }, [idx])
+  useEffect(() => () => cancelAnimationFrame(tiltRaf.current), [])
 
   const close = () => {
     if (closing) return
@@ -124,13 +129,20 @@ export default function Inspector({ start, rectFor, onClose, onFocus }) {
   }
   const onMove = (e) => {
     // gentle tilt toward the pointer, so the print and the sheen catch the light
+    // (one write per frame, transforms only; the card's box is measured once, not on every move)
     if (tilt.current && !drag.current) {
-      const r = tilt.current.getBoundingClientRect()
-      const x = (e.clientX - (r.left + r.width / 2)) / r.width
-      const y = (e.clientY - (r.top + r.height / 2)) / r.height
-      tilt.current.style.setProperty('--rx', `${(-y * 10).toFixed(2)}deg`)
-      tilt.current.style.setProperty('--ry', `${(x * 12).toFixed(2)}deg`)
-      tilt.current.style.setProperty('--sx', `${(50 + x * 60).toFixed(1)}%`)
+      pointer.current = [e.clientX, e.clientY]
+      if (!tiltRaf.current) tiltRaf.current = requestAnimationFrame(() => {
+        tiltRaf.current = 0
+        const el = tilt.current
+        if (!el) return
+        if (!tiltBox.current || tiltBox.current.idx !== idx) { const r = el.getBoundingClientRect(); tiltBox.current = { idx, cx: r.left + r.width / 2, cy: r.top + r.height / 2, w: r.width, h: r.height } }
+        const b = tiltBox.current
+        const x = clampN((pointer.current[0] - b.cx) / b.w, -0.8, 0.8), y = clampN((pointer.current[1] - b.cy) / b.h, -0.8, 0.8)
+        el.style.transform = `perspective(900px) rotateX(${(-y * 10).toFixed(2)}deg) rotateY(${(x * 12).toFixed(2)}deg)`
+        const sh = el.querySelector('.sheen i')
+        if (sh) sh.style.transform = `translateX(${(x * 40).toFixed(1)}%)`
+      })
     }
     const d = drag.current
     if (!d || d.id !== e.pointerId) return
@@ -185,7 +197,7 @@ export default function Inspector({ start, rectFor, onClose, onFocus }) {
         <div className="lift" ref={main ? lift : null}>
           <div className="tilt" ref={main ? tilt : null}>
             <Big slot={SLOTS[k]} />
-            {SLOTS[k].got && <div className="sheen" />}
+            {SLOTS[k].got && <div className="sheen"><i /></div>}
           </div>
         </div>
       </div>

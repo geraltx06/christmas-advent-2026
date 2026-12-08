@@ -2,7 +2,7 @@
 // that sits above the R3F scene. Leaves turn around a spiral wire coil (drag, swipe or tap a side),
 // thumbnails jump between spreads, and tapping a stamp slides it out of its sleeve into
 // the inspect view.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import StampArt from './StampArt'
 import Inspector from './Inspector'
 import { PAGES, PAGE_TITLES, SLOTS, collected, shownShort } from './stamps'
@@ -81,18 +81,22 @@ function Holes({ side }) {
 function Coil({ L, under, over, shade }) {
   const { W, H, ww, G, holeX } = L
   const R = G / 2 + holeX
+  const half = R + ww * 4 // only the gutter strip is painted, not the whole spread
+  const box = { width: half * 2, height: H, viewBox: `${W / 2 - half} 0 ${half * 2} ${H}` }
+  const style = { left: `calc(50% - ${half}px)` }
+  const persp = Math.round(W * 2.4)
+  const shadowD = useMemo(() => [arcPath(L, persp, 0, 90), arcPath(L, persp, 90, 180)], [L, persp])
   const g = (id, stops) => (
     <linearGradient id={id} x1={W / 2 - R} x2={W / 2 + R} y1="0" y2="0" gradientUnits="userSpaceOnUse">
       {stops.map(([o, c, a = 1]) => <stop key={o} offset={o} stopColor={c} stopOpacity={a} />)}
     </linearGradient>
   )
-  const layer = (ref, cls, withShadow) => (
-    <svg className={`coil ${cls}`} width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
-      {withShadow && (
+  const wire = (defs) => (
+    <svg className="coil" style={style} {...box} aria-hidden="true">
+      {defs && (
         <defs>
           {g('wire', [[0, '#3a2a0c'], [0.12, '#7a5719'], [0.35, '#d9ad52'], [0.5, '#fbe7ae'], [0.62, '#e2b75c'], [0.85, '#8f6420'], [1, '#3a2a0c']])}
           {g('spec', [[0, '#fff', 0], [0.3, '#fff', 0], [0.44, '#fffbe8', 0.95], [0.56, '#fff', 0.5], [0.7, '#fff', 0], [1, '#fff', 0]])}
-          <filter id="wire-shadow" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation={Math.max(1, ww * 0.5)} /></filter>
         </defs>
       )}
       <path data-k="core" fill="none" stroke="#3a2a0c" strokeWidth={ww} strokeLinecap="round" strokeLinejoin="round" />
@@ -100,15 +104,20 @@ function Coil({ L, under, over, shade }) {
       <path data-k="spec" fill="none" stroke="url(#spec)" strokeWidth={ww * 0.2} strokeLinecap="round" strokeLinejoin="round" transform={`translate(0 ${-ww * 0.24})`} />
     </svg>
   )
-  const shadow = (side) => (
-    <path data-side={side} fill="none" stroke="rgba(30,15,0,.5)" strokeWidth={ww * 1.2} strokeLinecap="round" strokeLinejoin="round" filter="url(#wire-shadow)" transform={`translate(${ww * 0.8} ${ww * 1.5})`} />
+  // the wire's shadow never changes shape, only how strongly it shows: each side is its own
+  // layer, blurred once, then faded by the compositor
+  const shadow = (d) => (
+    <div className="coil-shadow">
+      <svg className="coil" style={style} {...box} aria-hidden="true">
+        <defs><filter id={`ws-${d.length}`} x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation={Math.max(1, ww * 0.5)} /></filter></defs>
+        <path d={d} fill="none" stroke="rgba(30,15,0,.5)" strokeWidth={ww * 1.2} strokeLinecap="round" strokeLinejoin="round" filter={`url(#ws-${d.length})`} transform={`translate(${ww * 0.8} ${ww * 1.5})`} />
+      </svg>
+    </div>
   )
   return (<>
-    <div ref={shade} className="coil-layer shadow">
-      <svg className="coil" width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden="true">{shadow('r')}{shadow('l')}</svg>
-    </div>
-    <div ref={under} className="coil-layer under">{layer(null, 'u', true)}</div>
-    <div ref={over} className="coil-layer over">{layer(null, 'o', false)}</div>
+    <div ref={shade} className="coil-layer shadow">{shadow(shadowD[0])}{shadow(shadowD[1])}</div>
+    <div ref={under} className="coil-layer under">{wire(true)}</div>
+    <div ref={over} className="coil-layer over">{wire(false)}</div>
   </>)
 }
 
@@ -152,7 +161,7 @@ function Slot({ slot, away, lifting }) {
   )
 }
 
-function Page({ index, side, away, lifting }) {
+const Page = memo(function Page({ index, side, away, lifting }) {
   const slots = PAGES[index] || []
   return (
     <div className={`page ${side}`}>
@@ -164,7 +173,7 @@ function Page({ index, side, away, lifting }) {
       <div className="page-num">{index + 1}</div>
     </div>
   )
-}
+})
 
 function CoverFront({ count }) {
   return (
@@ -248,6 +257,9 @@ export default function StampBook({ onClose }) {
   const coilO = useRef()
   const coilS = useRef()
   const coilKey = useRef('')
+  const leafState = useRef([])
+  const written = useRef({ tx: null, floor: null, shR: null, shL: null, castR: null, castL: null })
+  const dirty = useRef(true)
   const castR = useRef()
   const castL = useRef()
   const floorL = useRef()
@@ -301,32 +313,37 @@ export default function StampBook({ onClose }) {
           shR = Math.min(shR, th < 20 ? 1 - th / 20 : th < 60 ? 0 : ramp((th - 60) / 50))
           shL = Math.min(shL, th > 160 ? (th - 160) / 20 : th > 120 ? 0 : ramp((120 - th) / 50))
         }
-        el.style.zIndex = z
-        el.style.transform = `perspective(${persp}px) rotateY(${-a[i]}deg)`
+        const st = leafState.current[i] || (leafState.current[i] = { z: -1, a: -1, shades: el.querySelectorAll('.shade'), lits: el.querySelectorAll('.lit') })
+        if (st.z !== z) { el.style.zIndex = z; st.z = z }
         const s = Math.sin((a[i] * Math.PI) / 180)
-        el.style.setProperty('--shade', s.toFixed(3))
-        el.style.setProperty('--lit', Math.max(0, Math.sin(((a[i] - 20) * Math.PI) / 140)).toFixed(3))
-        el.style.setProperty('--gl', (a[i] / 180).toFixed(3))
+        if (st.a !== a[i]) {
+          st.a = a[i]
+          el.style.transform = `perspective(${persp}px) rotateY(${-a[i]}deg)`
+          // opacity only: compositor work, no style recalculation of the page underneath
+          const sh = s.toFixed(3), li = (Math.max(0, Math.sin(((a[i] - 20) * Math.PI) / 140)) * 0.55).toFixed(3)
+          st.shades.forEach((n) => { n.style.opacity = sh })
+          st.lits.forEach((n) => { n.style.opacity = li })
+        }
         if (i > 0 && a[i] > 0.5 && a[i] < 179.5 && s > cast) { cast = s; castSide = a[i] < 90 ? 'r' : 'l' }
       }
       // a turning sheet throws a soft shadow onto the page it is leaving or landing on
-      if (castR.current) castR.current.style.opacity = castSide === 'r' ? (cast * 0.9).toFixed(3) : 0
-      if (castL.current) castL.current.style.opacity = castSide === 'l' ? (cast * 0.9).toFixed(3) : 0
+      const lv = written.current
+      const put = (key, el, prop, v) => { if (el && lv[key] !== v) { el.style[prop] = v; lv[key] = v } }
+      put('castR', castR.current, 'opacity', castSide === 'r' ? (cast * 0.9).toFixed(3) : '0')
+      put('castL', castL.current, 'opacity', castSide === 'l' ? (cast * 0.9).toFixed(3) : '0')
       const open = clamp(a[0] / 180, 0, 1)
       const ease = open * open * (3 - 2 * open)
-      if (book.current) book.current.style.transform = `translateX(${(-W / 4 - G / 4) * (1 - ease)}px)`
-      if (floorL.current) floorL.current.style.opacity = ease.toFixed(3)
+      put('tx', book.current, 'transform', `translateX(${((-W / 4 - G / 4) * (1 - ease)).toFixed(2)}px)`)
+      put('floor', floorL.current, 'opacity', ease.toFixed(3))
       const key = `${low.toFixed(2)}|${high.toFixed(2)}|${W}`
-      const sr = coilS.current?.querySelector('[data-side="r"]'), sl = coilS.current?.querySelector('[data-side="l"]')
-      if (sr) sr.style.opacity = shR.toFixed(3)
-      if (sl) sl.style.opacity = shL.toFixed(3)
+      put('shR', coilS.current?.children[0], 'opacity', shR.toFixed(3))
+      put('shL', coilS.current?.children[1], 'opacity', shL.toFixed(3))
       if (key !== coilKey.current) {
         coilKey.current = key
         const L = Lref.current
         const under = arcPath(L, persp, 0, low) + arcPath(L, persp, high, 180)
         const overD = arcPath(L, persp, low, high)
         setPaths(coilU.current, under)
-        coilS.current?.querySelectorAll('path[data-side]').forEach((p) => p.setAttribute('d', p.dataset.side === 'r' ? arcPath(L, persp, 0, 90) : arcPath(L, persp, 90, 180)))
         setPaths(coilO.current, overD)
       }
     }
@@ -346,7 +363,10 @@ export default function StampBook({ onClose }) {
         if (Math.abs(t[i] - a[i]) < 0.05 && Math.abs(v[i]) < 1) { a[i] = t[i]; v[i] = 0 }
         a[i] = clamp(a[i], 0, 180)
       }
-      apply()
+      // nothing moving and nothing changed: leave the DOM alone this frame
+      let busy = dirty.current || !!drag.current
+      for (let i = 0; i < LEAVES && !busy; i++) busy = a[i] !== t[i] || v[i] !== 0
+      if (busy) { apply(); dirty.current = false }
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
@@ -387,9 +407,6 @@ export default function StampBook({ onClose }) {
   }
   const onMove = (e) => {
     const d = drag.current
-    // gloss follows the finger a little, like light sliding across the plastic
-    const gx = clamp(e.clientX / window.innerWidth, 0, 1)
-    book.current?.style.setProperty('--gx', gx.toFixed(3))
     if (!d || d.id !== e.pointerId) return
     const dx = e.clientX - d.x0, dy = e.clientY - d.y0
     if (!d.moved) {
@@ -438,12 +455,6 @@ export default function StampBook({ onClose }) {
     return () => window.removeEventListener('keydown', key)
   }, [pos, inspect, go, onClose])
 
-  // gyro sheen where the browser gives it without asking (Android); iOS falls back to touch
-  useEffect(() => {
-    const on = (e) => { if (e.gamma != null) book.current?.style.setProperty('--gx', clamp(0.5 + e.gamma / 60, 0, 1).toFixed(3)) }
-    window.addEventListener('deviceorientation', on)
-    return () => window.removeEventListener('deviceorientation', on)
-  }, [])
 
   const cycleLeather = () => {
     const next = LEATHER_KEYS[(LEATHER_KEYS.indexOf(leatherKey) + 1) % LEATHER_KEYS.length]
@@ -451,17 +462,43 @@ export default function StampBook({ onClose }) {
     localStorage.setItem('album-leather', next)
   }
 
-  const vars = {
+  const masks = useMemo(() => ({
     '--mask-pl': holeMask(L.P, L.PH, 'left', 0, L), '--mask-pr': holeMask(L.P, L.PH, 'right', 0, L),
     '--mask-cl': holeMask(L.W / 2 - L.G / 2, L.H, 'left', L.M, L), '--mask-cr': holeMask(L.W / 2 - L.G / 2, L.H, 'right', L.M, L),
+  }), [L])
+  useEffect(() => { dirty.current = true; coilKey.current = '' }, [L])
+  const vars = {
+    ...masks,
     '--t': `${Math.max(5, L.W * 0.016)}px`,
     '--ww': `${L.ww}px`, '--slant': `${L.slant}px`, '--pitch': `${L.pitch}px`, '--pad': `${L.pad}px`, '--n': L.n, '--hole-x': `${L.holeX}px`,
     '--W': `${L.W}px`, '--H': `${L.H}px`, '--P': `${L.P}px`, '--PH': `${L.PH}px`, '--M': `${L.M}px`, '--G': `${L.G}px`,
     '--leather': leather.base, '--leather-edge': leather.edge, '--stitch': leather.stitch,
     '--leather-tex': `url(${tex.leather})`, '--paper-tex': `url(${tex.paper})`,
   }
-  const pageAt = (i) => i < PAGES.length ? i : null
   const awayId = inspect ? inspect.id : null
+  const onPage = (id, page) => (id && PAGES[page]?.some((s) => s.id === id) ? id : null)
+  const pageAt = (i) => i < PAGES.length ? i : null
+  // the leaves and coil don't depend on which spread is open, so turning a page (which only
+  // updates `pos` for the thumbnails) doesn't re-render a single page or stamp
+  const leaves = useMemo(() => (
+    Array.from({ length: LEAVES }, (_, i) => (
+            <div key={i} className={`leaf ${i === 0 ? 'cover' : 'sheet'}`} ref={(el) => (leafEls.current[i] = el)}>
+              {i === 0 && <>
+                {/* the board's own edges, so the cover reads as a thick leather slab while it turns */}
+                <div className="edge e-out" /><div className="edge e-top" /><div className="edge e-bot" />
+              </>}
+              <div className="face front">
+                {i === 0 ? <CoverFront count={count} /> : pageAt(2 * (i - 1)) != null && <Page index={2 * (i - 1)} side="front" away={onPage(awayId, 2 * (i - 1))} lifting={onPage(lifting, 2 * (i - 1))} />}
+                <div className="shade" /><div className="lit" />
+              </div>
+              <div className="face back">
+                {i === 0 ? <InsideFront count={count} /> : pageAt(2 * (i - 1) + 1) != null ? <Page index={2 * (i - 1) + 1} side="back" away={onPage(awayId, 2 * (i - 1) + 1)} lifting={onPage(lifting, 2 * (i - 1) + 1)} /> : <div className="page back blankpage"><Holes side="right" /></div>}
+                <div className="shade" /><div className="lit" />
+              </div>
+            </div>
+          ))
+  ), [awayId, lifting, count])
+  const coilEl = useMemo(() => <Coil L={L} under={coilU} over={coilO} shade={coilS} />, [L])
 
   return (
     <div className="album" style={vars}>
@@ -486,24 +523,9 @@ export default function StampBook({ onClose }) {
           <div className="cast right" ref={castR} />
           <div className="cast left" ref={castL} />
 
-          {Array.from({ length: LEAVES }, (_, i) => (
-            <div key={i} className={`leaf ${i === 0 ? 'cover' : 'sheet'}`} ref={(el) => (leafEls.current[i] = el)}>
-              {i === 0 && <>
-                {/* the board's own edges, so the cover reads as a thick leather slab while it turns */}
-                <div className="edge e-out" /><div className="edge e-top" /><div className="edge e-bot" />
-              </>}
-              <div className="face front">
-                {i === 0 ? <CoverFront count={count} /> : pageAt(2 * (i - 1)) != null && <Page index={2 * (i - 1)} side="front" away={awayId} lifting={lifting} />}
-                <div className="shade" />
-              </div>
-              <div className="face back">
-                {i === 0 ? <InsideFront count={count} /> : pageAt(2 * (i - 1) + 1) != null ? <Page index={2 * (i - 1) + 1} side="back" away={awayId} lifting={lifting} /> : <div className="page back blankpage"><Holes side="right" /></div>}
-                <div className="shade" />
-              </div>
-            </div>
-          ))}
+          {leaves}
 
-          <Coil L={L} under={coilU} over={coilO} shade={coilS} />
+          {coilEl}
         </div>
         {pos === 0 && <p className="album-hint">Tap the book to open it</p>}
       </div>
