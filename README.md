@@ -13,10 +13,10 @@ A 3D postcard advent calendar. Vite + React + React Three Fiber.
 
 ## Stamp book
 
-A leather ring binder with clear sleeve pages that holds every stamp. Tap "Stamps" in the corner of the scene, or open `#album`.
+A spiral-bound leather album with clear sleeve pages that holds every stamp. Tap "Stamps" in the corner of the scene, or open `#album`.
 
 - `src/album/stamps.js`: all 36 slots (12 days, kind acts, secret words, doodles, guest stamps) and the dummy collection. Set `art` on a slot to an image path (portrait 4:5) to replace the placeholder drawing.
 - `src/album/StampBook.jsx`: the binder. Leaves turn around a spiral wire coil (drag, swipe, tap a side, or the thumbnails).
 - `src/album/Inspector.jsx`: the inspect view with the stamp's note, date, sender, serial and guest-artist credit.
-- `?leather=holly|red|holly|midnight|rose` picks the leather (the round button top right cycles it).
+- `?leather=red|holly|midnight|rose` picks the leather (deep red by default; the round button top right cycles it).
 - It is a CSS 3D layer above the canvas, and the scene pauses while it is open.
