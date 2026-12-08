@@ -22,7 +22,7 @@ function Rig({ ctrl }) {
   return null
 }
 
-export default function Stage({ ctrl, children, ...cardProps }) {
+export default function Stage({ ctrl, children, paused, ...cardProps }) {
   const wrap = useRef()
   ctrl.setCursor = (c) => { if (wrap.current && !ctrl.drag) wrap.current.style.cursor = c || '' }
 
@@ -80,6 +80,7 @@ export default function Stage({ ctrl, children, ...cardProps }) {
   return (
     <div className="stage" ref={wrap}>
       <Canvas
+        frameloop={paused ? 'never' : 'always'}
         shadows
         dpr={[1, 2]}
         camera={{ fov: 30, position: [0, 0.22, 4], near: 0.1, far: 60 }}

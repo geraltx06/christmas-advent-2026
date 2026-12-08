@@ -10,3 +10,13 @@ A 3D postcard advent calendar. Vite + React + React Three Fiber.
 - `src/lib/days.js`: unlock dates (guess: Dec 14 to 25) and the `PREVIEW_ALL` switch.
 - `src/lib/share.js`: the whole card lives in the link (`#c-...`), no backend.
 - `src/Postcard.jsx`: card, paper flex, polaroid, mailbox flight. `src/World.jsx`: tree, mailbox, snow.
+
+## Stamp book
+
+A leather ring binder with clear sleeve pages that holds every stamp. Tap "Stamps" in the corner of the scene, or open `#album`.
+
+- `src/album/stamps.js`: all 36 slots (12 days, kind acts, secret words, doodles, guest stamps) and the dummy collection. Set `art` on a slot to an image path (portrait 4:5) to replace the placeholder drawing.
+- `src/album/StampBook.jsx`: the binder. Leaves turn around the rings (drag, swipe, tap a side, or the thumbnails).
+- `src/album/Inspector.jsx`: the inspect view with the stamp's note, date, sender, serial and guest-artist credit.
+- `?leather=holly|cranberry|midnight|rose` picks the leather (the round button top right cycles it).
+- It is a CSS 3D layer above the canvas, and the scene pauses while it is open.
