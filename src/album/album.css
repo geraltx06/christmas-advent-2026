@@ -3,7 +3,10 @@
 
 .album { position: fixed; inset: 0; z-index: 50; display: grid; grid-template-rows: auto 1fr auto; color: #efe6d2;
   background: radial-gradient(ellipse 80% 60% at 50% 48%, rgba(74, 58, 44, .55), rgba(9, 12, 24, .95) 72%), rgba(9, 12, 24, .78);
-  animation: album-in .35s ease both; overscroll-behavior: contain; -webkit-tap-highlight-color: transparent }
+  overscroll-behavior: contain; -webkit-tap-highlight-color: transparent }
+/* built ahead of time and kept hidden; the entrance plays each time it opens */
+.album.shut { visibility: hidden; pointer-events: none }
+.album.open { animation: album-in .35s ease both }
 @keyframes album-in { from { opacity: 0 } }
 
 .album-top { display: grid; grid-template-columns: 48px 1fr 48px; align-items: center; padding: max(12px, env(safe-area-inset-top)) 14px 6px }
@@ -15,12 +18,14 @@
 .round:active { transform: scale(.94) }
 .round .swatch { width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .55), 0 0 0 2px rgba(0, 0, 0, .2) }
 
-.album-stage { position: relative; display: grid; place-items: center; min-height: 0; animation: book-land .7s cubic-bezier(.2, .8, .2, 1) both }
+.album-stage { position: relative; display: grid; place-items: center; min-height: 0 }
+.album.open .album-stage { animation: book-land .7s cubic-bezier(.2, .8, .2, 1) both }
 @keyframes book-land { from { opacity: 0; transform: translateY(40px) scale(.96) } }
 .album-hint { position: absolute; bottom: 4px; left: 0; right: 0; text-align: center; margin: 0; font: italic 14px Fraunces, Georgia, serif; color: #b4a88f; pointer-events: none }
 
+/* no grabbing cursor on :active: cursor is inherited, so flipping it restyles every page and stamp
+   on press and release (a dropped frame each time) */
 .book { position: relative; width: var(--W); height: var(--H); touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; will-change: transform }
-.book:active { cursor: grabbing }
 
 /* ---------- leather ---------- */
 .leather { position: absolute; inset: 0; background-color: var(--leather);
@@ -223,7 +228,7 @@
 .fields b { font: 600 15px/1.1 Fraunces, Georgia, serif }
 .tag .how { margin: 10px 0 0; font: 13px/1.4 "Instrument Sans", system-ui, sans-serif; color: #5b5140 }
 
-@media (prefers-reduced-motion: reduce) { .album, .album-stage, .inspect, .tag { animation: none } .stamp, .tilt, .card { transition: none } }
+@media (prefers-reduced-motion: reduce) { .album.open, .album.open .album-stage, .inspect, .tag { animation: none } .stamp, .tilt, .card { transition: none } }
 
 /* entry point on the main scene: a tiny closed binder */
 .book-btn { position: absolute; top: 18px; right: 18px; display: grid; justify-items: center; gap: 4px; border: 0; background: none; cursor: pointer; padding: 4px; color: #e9dfc9; font: italic 13px Fraunces, Georgia, serif; text-shadow: 0 1px 6px rgba(0, 0, 0, .7) }

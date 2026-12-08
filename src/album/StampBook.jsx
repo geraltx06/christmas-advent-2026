@@ -1,7 +1,8 @@
 // The stamp book: a leather ring binder with clear sleeve pages, built as a CSS 3D layer
 // that sits above the R3F scene. Leaves turn around a spiral wire coil (drag, swipe or tap a side),
 // thumbnails jump between spreads, and tapping a stamp slides it out of its sleeve into
-// the inspect view.
+// the inspect view. It is built ahead of time and kept, hidden, while `open` is false, so opening
+// it never pays for building it.
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import StampArt from './StampArt'
 import Inspector from './Inspector'
@@ -238,7 +239,13 @@ function Thumb({ n, active, onClick, leather }) {
   )
 }
 
-export default function StampBook({ onClose }) {
+// Fetch and decode every image the book shows, so opening it never waits on the network or a decode.
+export function warmAlbum() {
+  const urls = [...Object.values(textures()), ...SLOTS.flatMap((s) => [s.face, s.art]).filter(Boolean)]
+  for (const src of new Set(urls)) { const img = new Image(); img.src = src; img.decode().catch(() => {}) }
+}
+
+export default function StampBook({ open = true, onClose }) {
   const L = useLayout()
   const tex = useMemo(textures, [])
   const count = useMemo(collected, [])
@@ -292,6 +299,7 @@ export default function StampBook({ onClose }) {
   }, [])
 
   useEffect(() => {
+    if (!open) return
     let raf, last = performance.now()
     const apply = () => {
       const { W, G } = Lref.current
@@ -372,8 +380,15 @@ export default function StampBook({ onClose }) {
     raf = requestAnimationFrame(tick)
     // open the book shortly after it lands
     const t = setTimeout(() => go(1), reduced ? 0 : 650)
-    return () => { cancelAnimationFrame(raf); clearTimeout(t); timers.current.forEach(clearTimeout) }
-  }, [go])
+    return () => {
+      cancelAnimationFrame(raf); clearTimeout(t); timers.current.forEach(clearTimeout)
+      // put it away shut, so it is ready to land closed next time
+      ang.current.fill(0); vel.current.fill(0); tgt.current.fill(0)
+      drag.current = null; posRef.current = 0
+      apply()
+      setPos(0); setInspect(null); setLifting(null)
+    }
+  }, [go, open])
 
   // ---------- inspecting ----------
   const openStamp = useCallback((id, el) => {
@@ -445,6 +460,7 @@ export default function StampBook({ onClose }) {
   }
 
   useEffect(() => {
+    if (!open) return
     const key = (e) => {
       if (inspect) return
       if (e.key === 'ArrowRight') go(pos + 1)
@@ -453,7 +469,7 @@ export default function StampBook({ onClose }) {
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [pos, inspect, go, onClose])
+  }, [pos, inspect, go, onClose, open])
 
 
   const cycleLeather = () => {
@@ -501,7 +517,7 @@ export default function StampBook({ onClose }) {
   const coilEl = useMemo(() => <Coil L={L} under={coilU} over={coilO} shade={coilS} />, [L])
 
   return (
-    <div className="album" style={vars}>
+    <div className={`album ${open ? 'open' : 'shut'}`} style={vars} aria-hidden={!open}>
       <div className="album-top">
         <button className="round" onClick={onClose} aria-label="Close the stamp book">
           <svg viewBox="0 0 24 24" width="22" height="22"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>

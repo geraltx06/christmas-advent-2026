@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Stage from './Stage'
 import { PAPER } from './lib/scene'
-import StampBook from './album/StampBook'
+import StampBook, { warmAlbum } from './album/StampBook'
 import { createControls } from './lib/controls'
 import { DAYS, isOpen } from './lib/days'
 import { encodeCard, decodeCard } from './lib/share'
@@ -26,6 +26,7 @@ export default function App() {
   const [copied, setCopied] = useState(false)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
+  const [albumBuilt, setAlbumBuilt] = useState(false)
   const [album, setAlbum] = useState(() => location.hash === '#album' || import.meta.env.VITE_OPEN_ALBUM === '1')
   const field = useRef()
   const timers = useRef([])
@@ -143,8 +144,11 @@ export default function App() {
     ctrl.diorama?.open()
     // the card comes on once the curtains are well on their way
     const cue = setTimeout(() => { ctrl.held = false; route() }, ctrl.diorama ? 900 : 0)
+    // once the curtains and the card have settled, get the stamp book's pictures ready in the background
+    // and build the book itself, hidden, so opening it is instant
+    const warm = setTimeout(() => { warmAlbum(); startTransition(() => setAlbumBuilt(true)) }, 4000)
     window.addEventListener('hashchange', route)
-    return () => { clearTimeout(cue); window.removeEventListener('hashchange', route) }
+    return () => { clearTimeout(cue); clearTimeout(warm); window.removeEventListener('hashchange', route) }
   }, [staged, route, ctrl])
 
   // ---------- posting ----------
@@ -246,7 +250,7 @@ export default function App() {
           hint && <p className={`hint floating ${notice ? 'warn' : ''}`}>{hint}</p>
         )}
       </Stage>
-      {album && <StampBook onClose={closeAlbum} />}
+      {(album || albumBuilt) && <StampBook open={album} onClose={closeAlbum} />}
     </div>
   )
 }
