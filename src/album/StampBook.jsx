@@ -1,5 +1,5 @@
 // The stamp book: a leather ring binder with clear sleeve pages, built as a CSS 3D layer
-// that sits above the R3F scene. Leaves turn around the rings (drag, swipe or tap a side),
+// that sits above the R3F scene. Leaves turn around a spiral wire coil (drag, swipe or tap a side),
 // thumbnails jump between spreads, and tapping a stamp slides it out of its sleeve into
 // the inspect view.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -11,11 +11,10 @@ import './album.css'
 
 const SHEETS = Math.ceil(PAGES.length / 2)
 const LEAVES = 1 + SHEETS // the front cover turns like a leaf too
-const RINGS = [0.11, 0.19, 0.27, 0.73, 0.81, 0.89]
 const PAGE_ASPECT = 0.645 // width / height of one sleeve page
 const LEATHERS = {
-  holly: { base: '#2c4a37', edge: '#1d3325', stitch: 'rgba(236, 220, 180, .55)', name: 'Holly green' },
-  cranberry: { base: '#8a1f27', edge: '#5e1219', stitch: 'rgba(255, 214, 200, .5)', name: 'Cranberry' },
+  red: { base: '#6f121c', edge: '#3e070d', stitch: 'rgba(238, 214, 168, .62)', name: 'Christmas red' },
+  holly: { base: '#2c4a37', edge: '#17291e', stitch: 'rgba(236, 220, 180, .55)', name: 'Holly green' },
   midnight: { base: '#1f2b47', edge: '#141c30', stitch: 'rgba(214, 224, 255, .45)', name: 'Midnight' },
   rose: { base: '#e3a3ae', edge: '#c9828e', stitch: 'rgba(255, 255, 255, .7)', name: 'Rose' },
 }
@@ -30,10 +29,15 @@ function useLayout() {
     const availH = vh - (vw < 700 ? 190 : 210)
     let W = Math.min(vw - (vw < 700 ? 14 : 48), 1000)
     const size = (W) => {
-      const M = W * 0.03, G = W * 0.085
+      const M = W * 0.03, G = W * 0.05
       const P = (W - 2 * M - G) / 2
       const PH = P / PAGE_ASPECT
-      return { W, M, G, P, PH, H: PH + 2 * M }
+      // spiral coil: one loop every `pitch` px, centred down the page
+      const pitch = Math.max(7.5, P * 0.046)
+      const n = Math.floor((PH - pitch * 1.6) / pitch) + 1
+      const pad = (PH - (n - 1) * pitch) / 2
+      const holeX = P * 0.045
+      return { W, M, G, P, PH, H: PH + 2 * M, pitch, n, pad, holeX }
     }
     let L = size(W)
     if (L.H > availH) L = size(W * (availH / L.H))
@@ -48,11 +52,53 @@ function useLayout() {
   return L
 }
 
+// a column of punched holes, one under each loop of the coil
 function Holes({ side }) {
+  return <div className={`holes ${side}`} />
+}
+
+// The spiral wire, drawn once for the open book. Each loop leaves a hole on the left page,
+// arcs over the gutter towards the light, and dives into the matching hole on the right.
+function Coil({ L, coilRef }) {
+  const { G, M, pitch, n, pad, holeX, H } = L
+  const hx = G / 2 + holeX
+  const w = hx * 2 + pitch * 2
+  const x0 = w / 2
+  const ww = pitch * 0.3 // wire thickness
+  const slant = pitch * 0.2
+  const lift = pitch * 0.55
+  const loops = []
+  for (let i = 0; i < n; i++) {
+    const y = M + pad + i * pitch
+    loops.push(`M${x0 - hx} ${y + slant}C${x0 - hx * 0.5} ${y + slant - lift} ${x0 + hx * 0.5} ${y - slant - lift} ${x0 + hx} ${y - slant}`)
+  }
+  const d = loops.join('')
   return (
-    <div className={`holes ${side}`}>
-      {RINGS.map((y) => <i key={y} style={{ top: `${y * 100}%` }} />)}
-    </div>
+    <svg ref={coilRef} className="coil" width={w} height={H} viewBox={`0 0 ${w} ${H}`} style={{ left: `calc(50% - ${x0}px)`, transformOrigin: `${x0 + hx}px 50%` }} aria-hidden="true">
+      <defs>
+        <linearGradient id="wire" x1="0" x2={w} y1="0" y2="0" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#2a1d08" />
+          <stop offset={(x0 - hx * 0.82) / w} stopColor="#6b4c17" />
+          <stop offset={(x0 - hx * 0.35) / w} stopColor="#d4a748" />
+          <stop offset={(x0 - hx * 0.08) / w} stopColor="#fff0bf" />
+          <stop offset={(x0 + hx * 0.25) / w} stopColor="#e0b458" />
+          <stop offset={(x0 + hx * 0.7) / w} stopColor="#8f6420" />
+          <stop offset="1" stopColor="#2a1d08" />
+        </linearGradient>
+        <filter id="wire-shadow" x="-20%" y="-5%" width="140%" height="110%">
+          <feGaussianBlur stdDeviation={Math.max(1, pitch * 0.14)} />
+        </filter>
+      </defs>
+      {/* cast shadow on the paper, falling down and right, away from the light */}
+      <path d={d} fill="none" stroke="rgba(30,15,0,.55)" strokeWidth={ww * 1.25} strokeLinecap="round" transform={`translate(${pitch * 0.22} ${pitch * 0.42})`} filter="url(#wire-shadow)" />
+      {/* contact shadow where the wire meets the holes */}
+      <path d={d} fill="none" stroke="rgba(20,10,0,.35)" strokeWidth={ww * 1.05} strokeLinecap="round" transform={`translate(${pitch * 0.06} ${pitch * 0.12})`} />
+      {/* the wire: dark core, lit metal, then a hot specular line on top */}
+      <path d={d} fill="none" stroke="#3a2a0c" strokeWidth={ww} strokeLinecap="round" />
+      <path d={d} fill="none" stroke="url(#wire)" strokeWidth={ww * 0.74} strokeLinecap="round" transform={`translate(0 ${-ww * 0.08})`} />
+      <path d={d} fill="none" stroke="rgba(255,250,228,.85)" strokeWidth={ww * 0.16} strokeLinecap="round" transform={`translate(${-ww * 0.05} ${-ww * 0.26})`} strokeDasharray={`0 ${hx * 0.55} ${hx * 0.7} ${hx * 3}`} />
+      <path d={d} fill="none" stroke="rgba(255,255,255,.18)" strokeWidth={ww * 0.12} strokeLinecap="round" transform={`translate(0 ${ww * 0.28})`} />
+    </svg>
   )
 }
 
@@ -92,6 +138,7 @@ function CoverFront({ count }) {
   return (
     <div className="leather cover-front">
       <div className="stitch" />
+      <Holes side="left" />
       <div className="foil">
         <span className="script">Twelve Days</span>
         <span className="caps">S T A M P &nbsp; B O O K</span>
@@ -106,6 +153,7 @@ function InsideFront({ count }) {
   return (
     <div className="leather inside inside-front">
       <div className="stitch" />
+      <Holes side="right" />
       <div className="title-card">
         <span className="hearts">♥ TWELVE DAYS ♥</span>
         <span className="big">STAMPS</span>
@@ -121,6 +169,7 @@ function InsideBack() {
   return (
     <div className="leather inside inside-back">
       <div className="stitch" />
+      <Holes side="left" />
       <div className="tab" />
     </div>
   )
@@ -154,15 +203,20 @@ export default function StampBook({ onClose }) {
   const count = useMemo(collected, [])
   const [leatherKey, setLeatherKey] = useState(() => {
     const q = new URLSearchParams(location.search).get('leather')
-    return LEATHERS[q] ? q : (LEATHERS[localStorage.getItem('album-leather')] ? localStorage.getItem('album-leather') : 'holly')
+    return LEATHERS[q] ? q : (LEATHERS[localStorage.getItem('album-leather')] ? localStorage.getItem('album-leather') : 'red')
   })
   const leather = LEATHERS[leatherKey]
   const [pos, setPos] = useState(0) // leaves turned: 0 closed, LEAVES = last spread
+  const posRef = useRef(0)
   const [inspect, setInspect] = useState(null) // { index, rect }
   const [lifting, setLifting] = useState(null)
 
   const book = useRef()
-  const rings = useRef()
+  const coil = useRef()
+  const castR = useRef()
+  const castL = useRef()
+  const floorL = useRef()
+  const offs = useRef(new Float32Array(LEAVES))
   const leafEls = useRef([])
   const ang = useRef(new Float32Array(LEAVES))
   const vel = useRef(new Float32Array(LEAVES))
@@ -188,28 +242,46 @@ export default function StampBook({ onClose }) {
       else timers.current.push(setTimeout(() => { tgt.current[i] = want }, k * 110))
     })
     setPos(n)
+    posRef.current = n
   }, [])
 
   useEffect(() => {
     let raf, last = performance.now()
     const apply = () => {
-      const { W, P } = Lref.current
+      const { W, G } = Lref.current
       const a = ang.current
+      const settled = Math.round(posRef.current)
+      let cast = 0, castSide = null
       for (let i = 0; i < LEAVES; i++) {
         const el = leafEls.current[i]
         if (!el) continue
         const moving = Math.abs(a[i] - tgt.current[i]) > 0.3 || drag.current?.leaf === i
         const z = (a[i] < 90 ? LEAVES - i : i) + (moving ? 40 : 10)
+        // the page block: sheets lower in the pile sit a hair lower and further out
+        const depth = i === 0 ? 0 : a[i] < 90 ? i - settled : settled - 1 - i
+        offs.current[i] += ((Math.max(0, depth) * 1.1) - offs.current[i]) * 0.2
+        const o = offs.current[i]
         el.style.zIndex = z
-        el.style.transform = `perspective(${Math.round(W * 2.4)}px) rotateY(${-a[i]}deg)`
+        el.style.transform = `translate3d(${a[i] < 90 ? o : -o}px, ${o * 0.9}px, 0) perspective(${Math.round(W * 2.4)}px) rotateY(${-a[i]}deg)`
         const s = Math.sin((a[i] * Math.PI) / 180)
         el.style.setProperty('--shade', s.toFixed(3))
+        el.style.setProperty('--lit', Math.max(0, Math.sin(((a[i] - 20) * Math.PI) / 140)).toFixed(3))
         el.style.setProperty('--gl', (a[i] / 180).toFixed(3))
+        if (i > 0 && a[i] > 0.5 && a[i] < 179.5 && s > cast) { cast = s; castSide = a[i] < 90 ? 'r' : 'l' }
       }
+      // a turning sheet throws a soft shadow onto the page it is leaving or landing on
+      if (castR.current) castR.current.style.opacity = castSide === 'r' ? (cast * 0.9).toFixed(3) : 0
+      if (castL.current) castL.current.style.opacity = castSide === 'l' ? (cast * 0.9).toFixed(3) : 0
       const open = clamp(a[0] / 180, 0, 1)
       const ease = open * open * (3 - 2 * open)
-      if (book.current) book.current.style.transform = `translateX(${(-W / 4) * (1 - ease)}px)`
-      if (rings.current) rings.current.style.opacity = clamp((a[0] - 110) / 50, 0, 1).toFixed(3)
+      if (book.current) book.current.style.transform = `translateX(${(-W / 4 - G / 4) * (1 - ease)}px)`
+      if (floorL.current) floorL.current.style.opacity = ease.toFixed(3)
+      if (coil.current) {
+        const { holeX } = Lref.current
+        const hx = G / 2 + holeX
+        const closed = (hx * 0.35 + G * 0.1) / (2 * hx)
+        coil.current.style.transform = `scaleX(${(closed + (1 - closed) * ease).toFixed(4)})`
+      }
     }
     const tick = (now) => {
       const dt = Math.min(0.033, (now - last) / 1000)
@@ -330,6 +402,7 @@ export default function StampBook({ onClose }) {
   }
 
   const vars = {
+    '--pitch': `${L.pitch}px`, '--pad': `${L.pad}px`, '--n': L.n, '--hole-x': `${L.holeX}px`,
     '--W': `${L.W}px`, '--H': `${L.H}px`, '--P': `${L.P}px`, '--PH': `${L.PH}px`, '--M': `${L.M}px`, '--G': `${L.G}px`,
     '--leather': leather.base, '--leather-edge': leather.edge, '--stitch': leather.stitch,
     '--leather-tex': `url(${tex.leather})`, '--paper-tex': `url(${tex.paper})`,
@@ -354,7 +427,11 @@ export default function StampBook({ onClose }) {
 
       <div className="album-stage">
         <div className="book" ref={book} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
+          <div className="floor right" />
+          <div className="floor left" ref={floorL} />
           <div className="base-right"><InsideBack /></div>
+          <div className="cast right" ref={castR} />
+          <div className="cast left" ref={castL} />
 
           {Array.from({ length: LEAVES }, (_, i) => (
             <div key={i} className={`leaf ${i === 0 ? 'cover' : 'sheet'}`} ref={(el) => (leafEls.current[i] = el)}>
@@ -369,12 +446,7 @@ export default function StampBook({ onClose }) {
             </div>
           ))}
 
-          <div className="rings" ref={rings} aria-hidden="true">
-            <div className="bar" />
-            {RINGS.map((y) => <div key={y} className="ring" style={{ top: `calc(var(--M) + var(--PH) * ${y})` }} />)}
-            <div className="rivet" style={{ top: `calc(var(--M) + var(--PH) * .42)` }} />
-            <div className="rivet" style={{ top: `calc(var(--M) + var(--PH) * .58)` }} />
-          </div>
+          <Coil L={L} coilRef={coil} />
         </div>
         {pos === 0 && <p className="album-hint">Tap the book to open it</p>}
       </div>

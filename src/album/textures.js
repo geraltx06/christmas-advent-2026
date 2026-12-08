@@ -8,35 +8,59 @@ function rng(seed) {
   return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296)
 }
 
-function leather(size = 320) {
+function leather(size = 384) {
   const c = document.createElement('canvas')
   c.width = c.height = size
   const g = c.getContext('2d')
-  g.fillStyle = 'rgb(118,118,118)'
+  g.fillStyle = 'rgb(122,122,122)'
   g.fillRect(0, 0, size, size)
   const r = rng(7)
-  // Pebbles: soft domes, lit from the top left, packed so the gaps read as creases.
-  for (let i = 0; i < 2600; i++) {
-    const x = r() * size, y = r() * size
-    const rad = 2.6 + r() * 4.6
-    const sx = 0.75 + r() * 0.5
+  const wrap = (x, y, pad, fn) => {
     for (const ox of [-size, 0, size]) for (const oy of [-size, 0, size]) {
       const cx = x + ox, cy = y + oy
-      if (cx < -12 || cy < -12 || cx > size + 12 || cy > size + 12) continue
+      if (cx < -pad || cy < -pad || cx > size + pad || cy > size + pad) continue
+      fn(cx, cy)
+    }
+  }
+  // 1. slow mottling, so the hide is not one flat colour
+  for (let i = 0; i < 70; i++) {
+    const x = r() * size, y = r() * size, rad = 40 + r() * 110
+    const light = r() < 0.5
+    wrap(x, y, rad, (cx, cy) => {
+      const grd = g.createRadialGradient(cx, cy, 0, cx, cy, rad)
+      grd.addColorStop(0, light ? 'rgba(255,255,255,.02)' : 'rgba(0,0,0,.025)')
+      grd.addColorStop(1, 'rgba(0,0,0,0)')
+      g.fillStyle = grd
+      g.fillRect(cx - rad, cy - rad, rad * 2, rad * 2)
+    })
+  }
+  // 2. pebbles: irregular soft domes lit from the top left; the gaps between them read as creases
+  for (let i = 0; i < 4200; i++) {
+    const x = r() * size, y = r() * size
+    const rad = 2.2 + r() * 3.8
+    const sx = 0.7 + r() * 0.6, rot = r() * Math.PI
+    wrap(x, y, 10, (cx, cy) => {
       g.save()
-      g.translate(cx, cy)
-      g.rotate(r() * Math.PI)
-      g.scale(sx, 1)
-      const grd = g.createRadialGradient(-rad * 0.35, -rad * 0.35, 0, 0, 0, rad)
-      grd.addColorStop(0, 'rgb(152,152,152)')
-      grd.addColorStop(0.55, 'rgb(136,136,136)')
-      grd.addColorStop(1, 'rgb(106,106,106)')
+      g.translate(cx, cy); g.rotate(rot); g.scale(sx, 1)
+      const grd = g.createRadialGradient(-rad * 0.4, -rad * 0.45, 0, 0, 0, rad)
+      grd.addColorStop(0, 'rgb(158,158,158)')
+      grd.addColorStop(0.5, 'rgb(132,132,132)')
+      grd.addColorStop(0.85, 'rgb(112,112,112)')
+      grd.addColorStop(1, 'rgba(96,96,96,0)')
       g.fillStyle = grd
       g.beginPath(); g.arc(0, 0, rad, 0, Math.PI * 2); g.fill()
       g.restore()
-    }
+    })
   }
-  return c.toDataURL('image/jpeg', 0.86)
+  // 3. a few long, faint wrinkles
+  g.lineCap = 'round'
+  for (let i = 0; i < 14; i++) {
+    let x = r() * size, y = r() * size, ang = r() * Math.PI * 2
+    g.beginPath(); g.moveTo(x, y)
+    for (let k = 0; k < 8; k++) { ang += (r() - 0.5) * 0.8; x += Math.cos(ang) * 7; y += Math.sin(ang) * 7; g.lineTo(x, y) }
+    g.strokeStyle = 'rgba(0,0,0,.07)'; g.lineWidth = 1.2; g.stroke()
+  }
+  return c.toDataURL('image/jpeg', 0.88)
 }
 
 function noise(size, seed, lo, hi, alpha) {
