@@ -25,10 +25,10 @@ const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduce
 
 // Real punched holes: an SVG mask that cuts one small oval per coil loop, so whatever is behind
 // a page (the wire, while the page turns over it) shows through. `slant` follows the wire.
-function holeMask(w, h, side, top, { pitch, n, pad, holeX }) {
-  const rx = pitch * 0.17, ry = pitch * 0.14
+function holeMask(w, h, side, top, { pitch, n, pad, holeX, ww, slant }) {
+  const rx = ww * 1.05, ry = ww * 0.9
   const cx = side === 'left' ? holeX : w - holeX
-  const dy = side === 'left' ? -0.2 * pitch : 0.2 * pitch
+  const dy = side === 'left' ? -slant : slant
   let d = `M0 0H${w}V${h}H0Z`
   for (let i = 0; i < n; i++) {
     const cy = top + pad + i * pitch + dy
@@ -48,11 +48,13 @@ function useLayout() {
       const P = (W - 2 * M - G) / 2
       const PH = P / PAGE_ASPECT
       // spiral coil: one loop every `pitch` px, centred down the page
-      const pitch = Math.max(7.5, P * 0.046)
+      const pitch = Math.max(12, P * 0.088)
+      const ww = Math.max(2.4, P * 0.014) // wire thickness
+      const slant = ww * 0.7
       const n = Math.floor((PH - pitch * 1.6) / pitch) + 1
       const pad = (PH - (n - 1) * pitch) / 2
       const holeX = P * 0.045
-      return { W, M, G, P, PH, H: PH + 2 * M, pitch, n, pad, holeX }
+      return { W, M, G, P, PH, H: PH + 2 * M, pitch, n, pad, holeX, ww, slant }
     }
     let L = size(W)
     if (L.H > availH) L = size(W * (availH / L.H))
@@ -75,13 +77,11 @@ function Holes({ side }) {
 // The spiral wire, drawn once for the open book. Each loop leaves a hole on the left page,
 // arcs over the gutter towards the light, and dives into the matching hole on the right.
 function Coil({ L, coilRef }) {
-  const { G, M, pitch, n, pad, holeX, H } = L
+  const { G, M, pitch, n, pad, holeX, H, ww, slant } = L
   const hx = G / 2 + holeX
   const w = hx * 2 + pitch * 2
   const x0 = w / 2
-  const ww = pitch * 0.3 // wire thickness
-  const slant = pitch * 0.2
-  const lift = pitch * 0.55
+  const lift = ww * 2
   const loops = []
   for (let i = 0; i < n; i++) {
     const y = M + pad + i * pitch
@@ -101,13 +101,13 @@ function Coil({ L, coilRef }) {
           <stop offset="1" stopColor="#2a1d08" />
         </linearGradient>
         <filter id="wire-shadow" x="-20%" y="-5%" width="140%" height="110%">
-          <feGaussianBlur stdDeviation={Math.max(1, pitch * 0.14)} />
+          <feGaussianBlur stdDeviation={Math.max(1, ww * 0.45)} />
         </filter>
       </defs>
       {/* cast shadow on the paper, falling down and right, away from the light */}
-      <path d={d} fill="none" stroke="rgba(30,15,0,.55)" strokeWidth={ww * 1.25} strokeLinecap="round" transform={`translate(${pitch * 0.22} ${pitch * 0.42})`} filter="url(#wire-shadow)" />
+      <path d={d} fill="none" stroke="rgba(30,15,0,.55)" strokeWidth={ww * 1.25} strokeLinecap="round" transform={`translate(${ww * 0.7} ${ww * 1.4})`} filter="url(#wire-shadow)" />
       {/* contact shadow where the wire meets the holes */}
-      <path d={d} fill="none" stroke="rgba(20,10,0,.35)" strokeWidth={ww * 1.05} strokeLinecap="round" transform={`translate(${pitch * 0.06} ${pitch * 0.12})`} />
+      <path d={d} fill="none" stroke="rgba(20,10,0,.35)" strokeWidth={ww * 1.05} strokeLinecap="round" transform={`translate(${ww * 0.2} ${ww * 0.4})`} />
       {/* the wire: dark core, lit metal, then a hot specular line on top */}
       <path d={d} fill="none" stroke="#3a2a0c" strokeWidth={ww} strokeLinecap="round" />
       <path d={d} fill="none" stroke="url(#wire)" strokeWidth={ww * 0.74} strokeLinecap="round" transform={`translate(0 ${-ww * 0.08})`} />
@@ -273,7 +273,7 @@ export default function StampBook({ onClose }) {
         const moving = Math.abs(a[i] - tgt.current[i]) > 0.3 || drag.current?.leaf === i
         // a sheet that is lifting off the pile passes over the coil (z 30), which then shows
         // through its holes; lying flat, it sits under the wire like the rest of the stack
-        const lifted = moving && a[i] > 9 && a[i] < 171
+        const lifted = moving && a[i] > 22 && a[i] < 158
         const z = (a[i] < 90 ? LEAVES - i : i) + (lifted ? 40 : moving ? 20 : 10)
         // the page block: sheets lower in the pile sit a hair lower and further out
         const depth = i === 0 ? 0 : a[i] < 90 ? i - settled : settled - 1 - i
@@ -308,11 +308,14 @@ export default function StampBook({ onClose }) {
       for (let i = 0; i < LEAVES; i++) {
         if (drag.current?.leaf === i) continue
         if (reduced) { a[i] = t[i]; v[i] = 0; continue }
-        const k = 95, c = 17
+        // critically damped: the sheet glides down and settles without bouncing
+        const k = 90, c = 2 * Math.sqrt(k)
+        const before = t[i] - a[i]
         v[i] += (k * (t[i] - a[i]) - c * v[i]) * dt
         a[i] += v[i] * dt
-        if (a[i] < 0) { a[i] = 0; v[i] *= -0.25 }
-        if (a[i] > 180) { a[i] = 180; v[i] *= -0.25 }
+        if (before !== 0 && Math.sign(t[i] - a[i]) !== Math.sign(before)) { a[i] = t[i]; v[i] = 0 }
+        if (Math.abs(t[i] - a[i]) < 0.05 && Math.abs(v[i]) < 1) { a[i] = t[i]; v[i] = 0 }
+        a[i] = clamp(a[i], 0, 180)
       }
       apply()
       raf = requestAnimationFrame(tick)
@@ -383,7 +386,7 @@ export default function StampBook({ onClose }) {
       let flip = a > 90
       if (d.v < -0.35) flip = true
       if (d.v > 0.35) flip = false
-      vel.current[d.leaf] = -d.v * 600
+      vel.current[d.leaf] = clamp(-d.v * 300, -400, 400)
       go(flip ? d.leaf + 1 : d.leaf)
       return
     }
@@ -422,7 +425,8 @@ export default function StampBook({ onClose }) {
   const vars = {
     '--mask-pl': holeMask(L.P, L.PH, 'left', 0, L), '--mask-pr': holeMask(L.P, L.PH, 'right', 0, L),
     '--mask-cl': holeMask(L.W / 2 - L.G / 2, L.H, 'left', L.M, L), '--mask-cr': holeMask(L.W / 2 - L.G / 2, L.H, 'right', L.M, L),
-    '--pitch': `${L.pitch}px`, '--pad': `${L.pad}px`, '--n': L.n, '--hole-x': `${L.holeX}px`,
+    '--t': `${Math.max(5, L.W * 0.016)}px`,
+    '--ww': `${L.ww}px`, '--slant': `${L.slant}px`, '--pitch': `${L.pitch}px`, '--pad': `${L.pad}px`, '--n': L.n, '--hole-x': `${L.holeX}px`,
     '--W': `${L.W}px`, '--H': `${L.H}px`, '--P': `${L.P}px`, '--PH': `${L.PH}px`, '--M': `${L.M}px`, '--G': `${L.G}px`,
     '--leather': leather.base, '--leather-edge': leather.edge, '--stitch': leather.stitch,
     '--leather-tex': `url(${tex.leather})`, '--paper-tex': `url(${tex.paper})`,
@@ -455,6 +459,10 @@ export default function StampBook({ onClose }) {
 
           {Array.from({ length: LEAVES }, (_, i) => (
             <div key={i} className={`leaf ${i === 0 ? 'cover' : 'sheet'}`} ref={(el) => (leafEls.current[i] = el)}>
+              {i === 0 && <>
+                {/* the board's own edges, so the cover reads as a thick leather slab while it turns */}
+                <div className="edge e-out" /><div className="edge e-top" /><div className="edge e-bot" />
+              </>}
               <div className="face front">
                 {i === 0 ? <CoverFront count={count} /> : pageAt(2 * (i - 1)) != null && <Page index={2 * (i - 1)} side="front" away={awayId} lifting={lifting} />}
                 <div className="shade" />

@@ -135,27 +135,38 @@
 .leaf.sheet .face::before { content: ""; position: absolute; inset: 0; border-radius: 2px 5px 5px 2px; pointer-events: none;
   box-shadow: 0 .5px 0 rgba(0, 0, 0, .18), 0 1px 1.5px rgba(30, 15, 0, .35), 0 4px 10px rgba(30, 15, 0, .22) }
 .leaf.sheet .face.back::before { border-radius: 5px 2px 2px 5px }
-.leaf.cover .face.front::before { content: ""; position: absolute; inset: 0; border-radius: calc(var(--W) * .006) calc(var(--W) * .018) calc(var(--W) * .018) calc(var(--W) * .006); pointer-events: none;
-  box-shadow: 0 1.5px 0 var(--leather-edge), 1px 3px 0 -1px rgba(0, 0, 0, .5), 0 6px 14px rgba(0, 0, 0, .3) }
+.leaf.cover .face.front { transform: translateZ(calc(var(--t) / 2)) }
+.leaf.cover .face.back { transform: rotateY(180deg) translateZ(calc(var(--t) / 2)) }
+/* thick board seen lying flat: painted edge along the bottom, then its shadow */
+.leaf.cover .face::before, .base-right::before { content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: calc(var(--W) * .006) calc(var(--W) * .018) calc(var(--W) * .018) calc(var(--W) * .006);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--leather-edge) 60%, #fff 6%), 0 calc(var(--t) * .55) 0 var(--leather-edge), 0 calc(var(--t) * .55 + 1px) 0 rgba(0, 0, 0, .6), 0 calc(var(--t) + 4px) 10px rgba(0, 0, 0, .35) }
+.leaf.cover .face.back::before { border-radius: calc(var(--W) * .018) calc(var(--W) * .006) calc(var(--W) * .006) calc(var(--W) * .018) }
+.base-right::before { box-shadow: 0 1px 0 rgba(0, 0, 0, .3), 0 calc(var(--t) * .7) 0 var(--leather-edge), 0 calc(var(--t) * .7 + 1px) 0 rgba(0, 0, 0, .6) }
+/* the board's edges in 3D: a rounded, burnished leather edge with a light core seam */
+.edge { position: absolute; pointer-events: none; backface-visibility: visible;
+  background: linear-gradient(var(--edge-dir, to right), color-mix(in srgb, var(--leather-edge) 80%, #000), color-mix(in srgb, var(--leather) 75%, #fff 6%) 30%, var(--leather-edge) 50%, color-mix(in srgb, var(--leather) 75%, #fff 6%) 70%, color-mix(in srgb, var(--leather-edge) 80%, #000)) }
+.edge.e-out { top: calc(var(--W) * .012); bottom: calc(var(--W) * .012); width: var(--t); left: calc(100% - var(--t) / 2); transform: rotateY(90deg) }
+.edge.e-top, .edge.e-bot { left: 0; right: calc(var(--W) * .012); height: var(--t); --edge-dir: to bottom }
+.edge.e-top { top: calc(var(--t) / -2); transform: rotateX(90deg) }
+.edge.e-bot { top: calc(100% - var(--t) / 2); transform: rotateX(-90deg) }
 
 /* wire stubs: the bit of each coil loop that runs from the hole over the page's inner edge.
    They live on the turning face, so the wire stays threaded through the holes all the way round. */
 .stubs { position: absolute; width: calc(var(--hole-x) + var(--pitch) * .1); height: calc(var(--pitch) * var(--n)); top: calc(var(--pad) - var(--pitch) / 2); pointer-events: none;
-  --ww: calc(var(--pitch) * .3);
   background:
     linear-gradient(to bottom, transparent calc(50% - var(--ww) / 2), #4a3510 calc(50% - var(--ww) / 2), #c9973a calc(50% - var(--ww) * .25), #fff0bf calc(50% - var(--ww) * .1), #d9a64a calc(50% + var(--ww) * .15), #5e4213 calc(50% + var(--ww) / 2), rgba(30, 15, 0, .35) calc(50% + var(--ww) / 2), transparent calc(50% + var(--ww) * 1.1)) 0 0 / 100% var(--pitch) repeat-y }
-.stubs.left { left: calc(var(--pitch) * -.1); margin-top: calc(var(--pitch) * -.2) }
-.stubs.right { right: calc(var(--pitch) * -.1); margin-top: calc(var(--pitch) * .2) }
+.stubs.left { left: calc(var(--pitch) * -.1); margin-top: calc(var(--slant) * -1) }
+.stubs.right { right: calc(var(--pitch) * -.1); margin-top: var(--slant) }
 .leaf.cover .stubs { top: calc(var(--M) + var(--pad) - var(--pitch) / 2) }
 .leaf .face .stubs { -webkit-mask: linear-gradient(to right, #000 70%, rgba(0,0,0,.6)); mask: linear-gradient(to right, #000 70%, rgba(0,0,0,.6)) }
 .leaf .face .stubs.right { -webkit-mask: linear-gradient(to left, #000 70%, rgba(0,0,0,.6)); mask: linear-gradient(to left, #000 70%, rgba(0,0,0,.6)) }
 
 /* punched holes: one per loop, slightly offset up or down to follow the wire's slant */
-.holes { position: absolute; width: calc(var(--pitch) * .46); height: calc(var(--pitch) * var(--n)); top: calc(var(--pad) - var(--pitch) / 2);
-  background: radial-gradient(ellipse 44% 30% at 50% 50%, rgba(22, 12, 4, .82) 0 55%, rgba(22, 12, 4, .35) 75%, transparent 100%) 0 0 / 100% var(--pitch) repeat-y;
+.holes { position: absolute; width: calc(var(--ww) * 3); height: calc(var(--pitch) * var(--n)); top: calc(var(--pad) - var(--pitch) / 2);
+  background: radial-gradient(ellipse calc(var(--ww) * 1.35) calc(var(--ww) * 1.15) at 50% 50%, rgba(22, 12, 4, .82) 0 55%, rgba(22, 12, 4, .35) 75%, transparent 100%) 0 0 / 100% var(--pitch) repeat-y;
   pointer-events: none }
-.holes.left { left: calc(var(--hole-x) - var(--pitch) * .23); margin-top: calc(var(--pitch) * -.2) }
-.holes.right { right: calc(var(--hole-x) - var(--pitch) * .23); margin-top: calc(var(--pitch) * .2) }
+.holes.left { left: calc(var(--hole-x) - var(--ww) * 1.5); margin-top: calc(var(--slant) * -1) }
+.holes.right { right: calc(var(--hole-x) - var(--ww) * 1.5); margin-top: var(--slant) }
 .leather .holes { top: calc(var(--M) + var(--pad) - var(--pitch) / 2) }
 
 /* soft shadow a turning sheet throws on the page beneath it */
