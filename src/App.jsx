@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Stage from './Stage'
 import { PAPER } from './lib/scene'
+import StampBook from './album/StampBook'
 import { createControls } from './lib/controls'
 import { DAYS, isOpen } from './lib/days'
 import { encodeCard, decodeCard } from './lib/share'
@@ -25,6 +26,7 @@ export default function App() {
   const [copied, setCopied] = useState(false)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
+  const [album, setAlbum] = useState(() => location.hash === '#album' || import.meta.env.VITE_OPEN_ALBUM === '1')
   const field = useRef()
   const timers = useRef([])
   const editingRef = useRef(null)
@@ -101,6 +103,7 @@ export default function App() {
   const route = useCallback(async () => {
     clearTimers()
     const h = location.hash.slice(1)
+    if (h === 'album') setAlbum(true) // the stamp book opens over a normal compose scene
     if (h.startsWith('c-')) {
       try {
         const c = await decodeCard(h.slice(2))
@@ -191,9 +194,12 @@ export default function App() {
     : lifted ? 'Tap the caption to write · tap the photo to switch film or song'
     : 'Tap the card to write on it · tap the stamp to change the day · drag to turn it · tap the mailbox to post'
 
+  const openAlbum = () => { history.replaceState(null, '', '#album'); setAlbum(true) }
+  const closeAlbum = () => { history.replaceState(null, '', location.pathname + location.search); setAlbum(false) }
+
   return (
     <div className={`app ${mode}`}>
-      <Stage ctrl={ctrl} card={card} day={day} fontsReady={fontsReady}
+      <Stage ctrl={ctrl} paused={album} card={card} day={day} fontsReady={fontsReady}
         editing={editing} caretOn={caretOn} editable={mode === 'compose' && !posted}
         onField={startEditing} onStamp={nextDay} onKind={toggleKind}>
         <div className="brand">
@@ -204,6 +210,13 @@ export default function App() {
           <a href="https://sketchfab.com/3d-models/wooden-christmas-tree-decoration-with-lights-c59b8862339f45a29162049af7856c3d" target="_blank" rel="noopener">Wooden tree</a> by kons127,{' '}
           <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>
         </p>}
+
+        {!album && (
+          <button className="book-btn" onClick={openAlbum} onPointerDown={(e) => e.stopPropagation()} aria-label="Open your stamp book">
+            <span className="mini-book">12</span>
+            <span>Stamps</span>
+          </button>
+        )}
 
         <textarea ref={field} className="ghost-input" aria-label={editing ? `Writing ${editing}` : 'Card text'}
           value={editing ? card[editing] : ''} onChange={onType} onKeyDown={onKey} onBlur={onBlur}
@@ -233,6 +246,7 @@ export default function App() {
           hint && <p className={`hint floating ${notice ? 'warn' : ''}`}>{hint}</p>
         )}
       </Stage>
+      {album && <StampBook onClose={closeAlbum} />}
     </div>
   )
 }

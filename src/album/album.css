@@ -1,0 +1,233 @@
+/* Stamp book. Sizes come from JS as --W (spread width), --H, --P (page width), --PH, --M (leather margin), --G (ring gutter).
+   Inside a page everything is in cqw so the sleeves scale with the book. */
+
+.album { position: fixed; inset: 0; z-index: 50; display: grid; grid-template-rows: auto 1fr auto; color: #efe6d2;
+  background: radial-gradient(ellipse 80% 60% at 50% 48%, rgba(74, 58, 44, .55), rgba(9, 12, 24, .95) 72%), rgba(9, 12, 24, .78);
+  animation: album-in .35s ease both; overscroll-behavior: contain; -webkit-tap-highlight-color: transparent }
+@keyframes album-in { from { opacity: 0 } }
+
+.album-top { display: grid; grid-template-columns: 48px 1fr 48px; align-items: center; padding: max(12px, env(safe-area-inset-top)) 14px 6px }
+.album-title { display: grid; justify-items: center; line-height: 1.25 }
+.album-title .t { font: 500 15px/1.4 Fraunces, Georgia, serif; letter-spacing: .32em; color: #eadfc6 }
+.album-title .s { font: italic 13px Fraunces, Georgia, serif; color: #b4a88f }
+.round { width: 44px; height: 44px; border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer;
+  background: rgba(255, 255, 255, .09); color: #f1ead9; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08) }
+.round:active { transform: scale(.94) }
+.round .swatch { width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .55), 0 0 0 2px rgba(0, 0, 0, .2) }
+
+.album-stage { position: relative; display: grid; place-items: center; min-height: 0; animation: book-land .7s cubic-bezier(.2, .8, .2, 1) both }
+@keyframes book-land { from { opacity: 0; transform: translateY(40px) scale(.96) } }
+.album-hint { position: absolute; bottom: 4px; left: 0; right: 0; text-align: center; margin: 0; font: italic 14px Fraunces, Georgia, serif; color: #b4a88f; pointer-events: none }
+
+.book { position: relative; width: var(--W); height: var(--H); touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; will-change: transform }
+.book:active { cursor: grabbing }
+
+/* ---------- leather ---------- */
+.leather { position: absolute; inset: 0; background-color: var(--leather);
+  background-image:
+    radial-gradient(ellipse 120% 90% at 18% 8%, rgba(255, 236, 220, .16), rgba(255, 236, 220, .04) 45%, transparent 70%),
+    radial-gradient(ellipse 90% 70% at 85% 110%, rgba(0, 0, 0, .32), transparent 65%),
+    var(--leather-tex);
+  background-size: 100% 100%, 100% 100%, 190px 190px; background-blend-mode: normal, normal, overlay;
+  /* burnished, rounded edge: light catches the top lip, the bottom rolls into shadow */
+  box-shadow: inset 0 0 0 1px var(--leather-edge), inset 0 2px 1px -1px rgba(255, 230, 210, .28), inset 1px 0 1px -0.5px rgba(255, 230, 210, .12),
+    inset 0 -3px 4px -1px rgba(0, 0, 0, .45), inset -2px 0 3px -1px rgba(0, 0, 0, .3), inset 0 0 calc(var(--W) * .03) rgba(0, 0, 0, .18) }
+.stitch { position: absolute; inset: calc(var(--M) * .42); border: 1.6px dashed var(--stitch); border-radius: calc(var(--W) * .012); pointer-events: none;
+  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, .55)) drop-shadow(0 -0.5px 0 rgba(255, 255, 255, .08)) }
+/* pressed groove the thread sits in */
+.stitch::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; box-shadow: 0 0 0 .5px rgba(0, 0, 0, .25), inset 0 0 0 .5px rgba(0, 0, 0, .2) }
+
+.base-right { position: absolute; left: calc(50% + var(--G) / 2); top: 0; width: calc(50% - var(--G) / 2); height: 100% }
+.base-right .leather, .cover-front { border-radius: calc(var(--W) * .006) calc(var(--W) * .018) calc(var(--W) * .018) calc(var(--W) * .006) }
+.inside-front { border-radius: calc(var(--W) * .018) calc(var(--W) * .006) calc(var(--W) * .006) calc(var(--W) * .018) }
+.inside { background-image: radial-gradient(ellipse at 50% 50%, rgba(255, 255, 255, .06), transparent 70%), radial-gradient(ellipse at 50% 120%, rgba(0, 0, 0, .2), transparent 60%), var(--leather-tex) }
+.inside-back .tab { position: absolute; right: calc(var(--W) * -.022); top: 45%; width: calc(var(--W) * .03); height: 10%; border-radius: 0 6px 6px 0;
+  background: var(--leather-edge); box-shadow: inset -1px 0 1px rgba(255, 255, 255, .12) }
+
+/* ---------- leaves ---------- */
+.leaf { position: absolute; transform-style: preserve-3d; -webkit-transform-style: preserve-3d; will-change: transform }
+.leaf.cover { left: calc(50% + var(--G) / 2); top: 0; width: calc(50% - var(--G) / 2); height: 100%; transform-origin: calc(var(--G) / -2) 50% }
+.leaf.sheet { left: calc(50% + var(--G) / 2); top: var(--M); width: var(--P); height: var(--PH); transform-origin: calc(var(--G) / -2) 50% }
+.face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden }
+.face.back { transform: rotateY(180deg) }
+.leaf.cover .face.front .cover-front { box-shadow: inset 0 0 0 1px var(--leather-edge), inset 0 2px 1px -1px rgba(255, 230, 210, .28), inset 0 -3px 4px -1px rgba(0, 0, 0, .45), inset -2px 0 3px -1px rgba(0, 0, 0, .3) }
+.shade, .lit { position: absolute; inset: 0; pointer-events: none; opacity: 0; border-radius: inherit; will-change: opacity }
+.lit { background: linear-gradient(to right, transparent 20%, rgba(255, 248, 235, .35) 70%, rgba(255, 255, 255, .12)) }
+.face.back .lit { background: linear-gradient(to left, transparent 20%, rgba(255, 248, 235, .35) 70%, rgba(255, 255, 255, .12)) }
+.face.front .shade { background: linear-gradient(to right, rgba(20, 14, 6, .38), rgba(20, 14, 6, .1) 55%, rgba(255, 255, 255, .06)) }
+.face.back .shade { background: linear-gradient(to left, rgba(20, 14, 6, .38), rgba(20, 14, 6, .1) 55%, rgba(255, 255, 255, .06)) }
+
+/* cover */
+.cover-front .spine-shade { position: absolute; left: 0; top: 0; bottom: 0; width: 9%; background: linear-gradient(to right, rgba(0, 0, 0, .35), rgba(0, 0, 0, .08) 60%, rgba(255, 255, 255, .05)) }
+.foil { position: absolute; left: 0; right: 0; top: 30%; display: grid; justify-items: center; gap: calc(var(--W) * .012) }
+.foil .script { font: 700 calc(var(--W) * .068)/1 Caveat, cursive; transform: rotate(-4deg);
+  background: linear-gradient(175deg, #fff3c2 10%, #e2b552 42%, #9b6a1d 62%, #f0d488 85%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, .45)) drop-shadow(0 -.5px 0 rgba(255, 255, 255, .15)) }
+.foil .caps { font: 600 calc(var(--W) * .015)/1 "Instrument Sans", system-ui, sans-serif; color: #d9b45e; opacity: .9; white-space: nowrap; text-shadow: 0 1px 0 rgba(0, 0, 0, .4) }
+.strap { position: absolute; right: calc(var(--W) * -.012); top: 41%; width: calc(var(--W) * .095); height: 18%; border-radius: calc(var(--W) * .02) 4px 4px calc(var(--W) * .02);
+  background-color: var(--leather); background-image: linear-gradient(to right, rgba(255, 255, 255, .1), rgba(0, 0, 0, .15)), var(--leather-tex); background-size: 100% 100%, 150px 150px; background-blend-mode: normal, overlay;
+  box-shadow: -3px 3px 6px rgba(0, 0, 0, .35), inset 0 0 0 1px rgba(0, 0, 0, .2) }
+.strap i { position: absolute; left: 26%; top: 50%; width: calc(var(--W) * .03); aspect-ratio: 1; border-radius: 50%; transform: translate(-50%, -50%);
+  background: radial-gradient(circle at 35% 30%, #fff6d0, #e2b04a 40%, #8a5c17 85%); box-shadow: 0 1px 2px rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(110, 70, 10, .4) }
+
+/* inside front: pocket with the title card tucked in */
+.title-card { position: absolute; left: 17%; width: 56%; top: 26%; height: 36%; transform: rotate(-3.5deg); border-radius: 4px; color: #b3262d;
+  background: #f8f1e1 var(--paper-tex); background-blend-mode: multiply; box-shadow: 0 2px 6px rgba(0, 0, 0, .3);
+  display: grid; align-content: start; justify-items: center; padding-top: 7%; gap: 2%;
+  -webkit-mask: radial-gradient(circle calc(var(--W) * .012) at 0 0, #0000 98%, #000) top left, radial-gradient(circle calc(var(--W) * .012) at 100% 0, #0000 98%, #000) top right;
+  -webkit-mask-size: 51% 100%; -webkit-mask-repeat: no-repeat;
+  mask: radial-gradient(circle calc(var(--W) * .012) at 0 0, #0000 98%, #000) top left / 51% 100% no-repeat, radial-gradient(circle calc(var(--W) * .012) at 100% 0, #0000 98%, #000) top right / 51% 100% no-repeat }
+.title-card::before { content: ""; position: absolute; inset: 5%; border: 1px solid rgba(179, 38, 45, .45); border-radius: 2px; pointer-events: none }
+.title-card .hearts { font: 600 calc(var(--W) * .014)/1 "Instrument Sans", system-ui, sans-serif; letter-spacing: .2em }
+.title-card .big { font: 600 calc(var(--W) * .058)/1 Fraunces, Georgia, serif; letter-spacing: .04em }
+.title-card .sub { font: italic calc(var(--W) * .017)/1.2 Fraunces, Georgia, serif; color: #8a5a3c }
+.title-card .no { font: 600 calc(var(--W) * .013)/1 "Instrument Sans", system-ui, sans-serif; letter-spacing: .15em; color: #8a5a3c }
+.pocket { left: 6%; right: 0; top: auto; bottom: 5%; height: 50%; border-radius: calc(var(--W) * .01) 0 0 calc(var(--W) * .012);
+  filter: brightness(1.07); box-shadow: 0 -3px 8px rgba(0, 0, 0, .28), inset 0 1.5px 0 rgba(255, 255, 255, .18), inset 0 0 0 1px rgba(0, 0, 0, .15) }
+.pocket .stitch { inset: calc(var(--M) * .35) 0 auto calc(var(--M) * .35); height: 0; border-width: 1.6px 0 0 0; border-radius: 0 }
+
+/* ---------- sleeve pages ---------- */
+.page { position: absolute; inset: 0; container-type: inline-size; border-radius: 2px 5px 5px 2px; overflow: hidden;
+  background-color: #fbf9f3; background-image: linear-gradient(to right, rgba(60, 40, 10, .16), rgba(60, 40, 10, .05) 6%, transparent 13%, transparent 88%, rgba(60, 40, 10, .04)), linear-gradient(to bottom, rgba(255, 255, 255, .5), transparent 12%, transparent 85%, rgba(60, 40, 10, .05)), var(--paper-tex); background-size: 100% 100%, 100% 100%, 160px 160px; background-blend-mode: normal, normal, multiply;
+}
+.page.back { border-radius: 5px 2px 2px 5px; background-image: linear-gradient(to left, rgba(60, 40, 10, .16), rgba(60, 40, 10, .05) 6%, transparent 13%, transparent 88%, rgba(60, 40, 10, .04)), linear-gradient(to bottom, rgba(255, 255, 255, .5), transparent 12%, transparent 85%, rgba(60, 40, 10, .05)), var(--paper-tex) }
+.page-head { position: absolute; top: 3cqw; left: 13cqw; right: 5cqw; font: 600 2.3cqw/1 "Instrument Sans", system-ui, sans-serif; letter-spacing: .32em; text-transform: uppercase; color: #bdb09a }
+.page.back .page-head { left: 5cqw; right: 13cqw; text-align: right }
+.page-num { position: absolute; bottom: 1.6cqw; left: 0; right: 0; text-align: center; font: italic 2.8cqw/1 Fraunces, Georgia, serif; color: #c2b7a3 }
+.grid { position: absolute; top: 8cqw; bottom: 6cqw; left: 13cqw; right: 4.5cqw; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(3, 1fr); gap: 3.4cqw 3cqw }
+.page.back .grid { left: 4.5cqw; right: 13cqw }
+
+.slot { position: relative }
+.stamp { position: absolute; left: 50%; top: 2.5%; width: 86%; aspect-ratio: 120 / 150; transform: translateX(-50%) rotate(var(--rot, 0deg));
+  filter: drop-shadow(0 .4cqw .4cqw rgba(40, 25, 10, .28)); transition: transform .23s cubic-bezier(.2, .8, .2, 1), opacity .2s }
+.slot:nth-child(1) .stamp { --rot: -1.2deg } .slot:nth-child(2) .stamp { --rot: .8deg } .slot:nth-child(3) .stamp { --rot: .4deg }
+.slot:nth-child(4) .stamp { --rot: -.7deg } .slot:nth-child(5) .stamp { --rot: 1.1deg } .slot:nth-child(6) .stamp { --rot: -.3deg }
+.stamp.lifting { transform: translate(-50%, -30%) rotate(var(--rot, 0deg)) scale(1.04) }
+.stamp.away { opacity: 0; transition: none }
+.stamp-svg { display: block; width: 100%; height: 100% }
+
+.ghost { position: absolute; left: 50%; top: 2.5%; width: 86%; aspect-ratio: 120 / 150; transform: translateX(-50%); border: .35cqw dashed rgba(120, 108, 88, .45); border-radius: .6cqw;
+  display: grid; justify-items: center; align-content: start; padding-top: 18%; gap: 1cqw; color: rgba(120, 108, 88, .65) }
+.ghost .q { font: 600 8cqw/1 Fraunces, Georgia, serif; opacity: .5 }
+.ghost .cap { font: 600 2cqw/1.2 "Instrument Sans", system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; text-align: center; padding: 0 1cqw }
+
+/* the clear pocket: glossy, slightly milky, with a thumb notch at the top */
+.sleeve { position: absolute; left: -1%; right: -1%; bottom: 0; height: 61%; border-radius: .8cqw .8cqw 1.4cqw 1.4cqw; overflow: hidden;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .3), rgba(255, 255, 255, .08) 16%, rgba(240, 244, 248, .1) 80%, rgba(255, 255, 255, .2));
+  box-shadow: inset 0 0 0 .3cqw rgba(255, 255, 255, .7), inset 0 0 0 .55cqw rgba(150, 160, 170, .22), 0 .25cqw .3cqw rgba(60, 40, 20, .14), 0 .8cqw 1.6cqw rgba(60, 40, 20, .1);
+  -webkit-mask: radial-gradient(ellipse 17% 7% at 50% 0, #0000 96%, #000 100%); mask: radial-gradient(ellipse 17% 7% at 50% 0, #0000 96%, #000 100%) }
+.sleeve::before { content: ""; position: absolute; top: -20%; bottom: -20%; left: -60%; width: 220%;
+  background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, .55) 43%, rgba(255, 255, 255, .12) 46%, transparent 49%, transparent 56%, rgba(255, 255, 255, .28) 59%, transparent 63%);
+  transform: translateX(-6%) }
+.sleeve::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: .5cqw; background: linear-gradient(90deg, rgba(255, 255, 255, .2), rgba(255, 255, 255, .95), rgba(255, 255, 255, .2)) }
+.slot.empty .sleeve { background: linear-gradient(180deg, rgba(255, 255, 255, .5), rgba(255, 255, 255, .25) 20%, rgba(240, 244, 248, .3)) }
+.blankpage { background-color: #fcfbf6 }
+
+/* ---------- spiral coil ---------- */
+.coil-layer { position: absolute; inset: 0; pointer-events: none }
+.coil-layer.under { z-index: 30 }  /* above resting leaves (10-14), below turning ones (40+) */
+.coil-layer.shadow { z-index: 55 } /* over the leaves; faded by angle so it never pops */
+.coil-layer.over { z-index: 60 }
+.coil { position: absolute; top: 0; overflow: visible }
+.coil-shadow { position: absolute; inset: 0; will-change: opacity }
+
+/* the holes are cut for real (masks built in JS), so the wire shows through a turning page */
+.page.front, .base-right .leather, .cover-front { -webkit-mask: var(--mask-pl) 0 0 / 100% 100% no-repeat; mask: var(--mask-pl) 0 0 / 100% 100% no-repeat }
+.page.back { -webkit-mask: var(--mask-pr) 0 0 / 100% 100% no-repeat; mask: var(--mask-pr) 0 0 / 100% 100% no-repeat }
+.base-right .leather, .cover-front { -webkit-mask-image: var(--mask-cl); mask-image: var(--mask-cl) }
+.inside-front { -webkit-mask: var(--mask-cr) 0 0 / 100% 100% no-repeat; mask: var(--mask-cr) 0 0 / 100% 100% no-repeat }
+/* outer shadows live on the face, not the masked sheet, so the mask cannot clip them */
+.leaf.sheet .face::before { content: ""; position: absolute; inset: 0; border-radius: 2px 5px 5px 2px; pointer-events: none;
+  box-shadow: 0 .5px 0 rgba(0, 0, 0, .18), 0 1px 1.5px rgba(30, 15, 0, .35), 0 4px 10px rgba(30, 15, 0, .22) }
+.leaf.sheet .face.back::before { border-radius: 5px 2px 2px 5px }
+.leaf.cover .face.front { transform: translateZ(calc(var(--t) / 2)) }
+.leaf.cover .face.back { transform: rotateY(180deg) translateZ(calc(var(--t) / 2)) }
+/* thick board seen lying flat: painted edge along the bottom, then its shadow */
+.leaf.cover .face::before, .base-right::before { content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: calc(var(--W) * .006) calc(var(--W) * .018) calc(var(--W) * .018) calc(var(--W) * .006);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--leather-edge) 60%, #fff 6%), 0 calc(var(--t) * .55) 0 var(--leather-edge), 0 calc(var(--t) * .55 + 1px) 0 rgba(0, 0, 0, .6), 0 calc(var(--t) + 4px) 10px rgba(0, 0, 0, .35) }
+.leaf.cover .face.back::before { border-radius: calc(var(--W) * .018) calc(var(--W) * .006) calc(var(--W) * .006) calc(var(--W) * .018) }
+.base-right::before { box-shadow: 0 1px 0 rgba(0, 0, 0, .3), 0 calc(var(--t) * .7) 0 var(--leather-edge), 0 calc(var(--t) * .7 + 1px) 0 rgba(0, 0, 0, .6) }
+/* the board's edges in 3D: a rounded, burnished leather edge with a light core seam */
+.edge { position: absolute; pointer-events: none; backface-visibility: visible;
+  background: linear-gradient(var(--edge-dir, to right), color-mix(in srgb, var(--leather-edge) 80%, #000), color-mix(in srgb, var(--leather) 75%, #fff 6%) 30%, var(--leather-edge) 50%, color-mix(in srgb, var(--leather) 75%, #fff 6%) 70%, color-mix(in srgb, var(--leather-edge) 80%, #000)) }
+.edge.e-out { top: calc(var(--W) * .012); bottom: calc(var(--W) * .012); width: var(--t); left: calc(100% - var(--t) / 2); transform: rotateY(90deg) }
+.edge.e-top, .edge.e-bot { left: 0; right: calc(var(--W) * .012); height: var(--t); --edge-dir: to bottom }
+.edge.e-top { top: calc(var(--t) / -2); transform: rotateX(90deg) }
+.edge.e-bot { top: calc(100% - var(--t) / 2); transform: rotateX(-90deg) }
+
+/* punched holes: one per loop, slightly offset up or down to follow the wire's slant */
+.holes { position: absolute; width: calc(var(--ww) * 3); height: calc(var(--pitch) * var(--n)); top: calc(var(--pad) - var(--pitch) / 2);
+  background: radial-gradient(ellipse calc(var(--ww) * 1.35) calc(var(--ww) * 1.15) at 50% 50%, rgba(22, 12, 4, .82) 0 55%, rgba(22, 12, 4, .35) 75%, transparent 100%) 0 0 / 100% var(--pitch) repeat-y;
+  pointer-events: none }
+.holes.left { left: calc(var(--hole-x) - var(--ww) * 1.5); margin-top: calc(var(--slant) * -1) }
+.holes.right { right: calc(var(--hole-x) - var(--ww) * 1.5); margin-top: var(--slant) }
+.leather .holes { top: calc(var(--M) + var(--pad) - var(--pitch) / 2) }
+
+/* soft shadow a turning sheet throws on the page beneath it */
+.cast { position: absolute; top: var(--M); width: var(--P); height: var(--PH); z-index: 35; pointer-events: none; opacity: 0; will-change: opacity }
+.cast.right { left: calc(50% + var(--G) / 2); background: linear-gradient(to right, rgba(25, 12, 0, .42), rgba(25, 12, 0, .18) 35%, transparent 80%) }
+.cast.left { right: calc(50% + var(--G) / 2); background: linear-gradient(to left, rgba(25, 12, 0, .42), rgba(25, 12, 0, .18) 35%, transparent 80%) }
+
+/* the book resting on a surface: tight contact shadow plus a wide soft one */
+.floor { position: absolute; top: 0; height: 100%; width: calc(50% - var(--G) / 2); border-radius: calc(var(--W) * .02); pointer-events: none;
+  box-shadow: 0 2px 2px rgba(0, 0, 0, .55), 0 10px 18px rgba(0, 0, 0, .45), 0 30px 60px rgba(0, 0, 0, .45) }
+.floor.right { left: calc(50% + var(--G) / 2) }
+.floor.left { right: calc(50% + var(--G) / 2); opacity: 0; will-change: opacity }
+
+/* ---------- thumbnails ---------- */
+.thumbs { display: flex; gap: 8px; justify-content: center; padding: 8px 12px max(14px, env(safe-area-inset-bottom)); overflow-x: auto; scrollbar-width: none }
+.thumb { flex: none; display: flex; gap: 2px; width: 68px; height: 46px; padding: 3px; border-radius: 6px; border: 2px solid transparent; cursor: pointer; opacity: .62;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, .35); transition: opacity .2s, transform .2s }
+.thumb.on { border-color: #f4ecd9; opacity: 1; transform: translateY(-2px) }
+.thumb.cover { width: 34px; justify-content: center; align-items: center; font: 700 13px Caveat, cursive; color: #e2b552 }
+.mini { flex: 1; background: #fbfaf5; border-radius: 2px; display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 3px }
+.mini i { background: #e6dfd0; border-radius: 1px }
+.mini.blank { background: transparent }
+
+/* ---------- inspect ---------- */
+.inspect { position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 64px 0 24px;
+  background: rgba(6, 8, 16, calc(.84 * var(--fade, 1))); animation: album-in .3s ease both; touch-action: none; user-select: none; -webkit-user-select: none; overflow: hidden; transition: background .45s }
+.inspect.closing { background: rgba(6, 8, 16, 0) }
+.inspect.closing .tag, .inspect.closing .card:not(.main), .inspect.closing .close { opacity: 0; transition: opacity .25s }
+.inspect .close { position: absolute; top: max(12px, env(safe-area-inset-top)); left: 14px }
+.inspect-stage { position: relative; width: 100%; flex: none }
+.track { position: absolute; inset: 0 }
+.card { position: absolute; top: 0; left: 50%; translate: -50% 0; transition: transform .45s cubic-bezier(.2, .8, .2, 1), opacity .3s; cursor: pointer }
+.card:not(.main) { opacity: .5 }
+.card.main { cursor: default }
+.lift, .tilt { width: 100%; height: 100% }
+.tilt { position: relative; transform: perspective(900px); transition: transform .25s ease-out; will-change: transform }
+/* a soft shadow box under the stamp instead of a drop-shadow filter, which would repaint as it tilts */
+.tilt::before { content: ""; position: absolute; inset: 5% 4% 1%; border-radius: 3px; box-shadow: 0 20px 30px rgba(0, 0, 0, .55), 0 6px 10px rgba(0, 0, 0, .3) }
+.tilt > svg { position: relative }
+.sheen { position: absolute; inset: 6%; pointer-events: none; overflow: hidden }
+.sheen i { position: absolute; inset: 0 -60%; background: linear-gradient(115deg, transparent 38%, rgba(255, 255, 255, .22) 48%, transparent 58%); transition: transform .25s ease-out; will-change: transform }
+.ghost-big { width: 100%; height: 100%; border: 2px dashed rgba(255, 255, 255, .3); border-radius: 6px; display: grid; place-content: center; justify-items: center; gap: 8px; color: rgba(255, 255, 255, .55) }
+.ghost-big .q { font: 600 64px/1 Fraunces, Georgia, serif }
+.ghost-big .cap { font: 600 12px "Instrument Sans", system-ui, sans-serif; letter-spacing: .2em; text-transform: uppercase }
+
+.tag { position: relative; width: min(calc(100% - 32px), 380px); padding: 16px 18px 14px; border-radius: 3px; color: #2a2418; transform: rotate(-.6deg);
+  background: #f6f0e2 var(--paper-tex, none); background-blend-mode: multiply; box-shadow: 0 14px 30px rgba(0, 0, 0, .45); animation: tag-in .5s .12s cubic-bezier(.2, .8, .2, 1) both }
+.tag::before { content: ""; position: absolute; top: -9px; left: 50%; width: 70px; height: 20px; transform: translateX(-50%) rotate(2deg);
+  background: rgba(232, 214, 170, .78); box-shadow: 0 1px 2px rgba(0, 0, 0, .15) }
+@keyframes tag-in { from { opacity: 0; transform: translateY(24px) rotate(1deg) } }
+.tag-head { display: flex; justify-content: space-between; font: 600 10px/1 "Instrument Sans", system-ui, sans-serif; letter-spacing: .2em; color: #9a8b70 }
+.tag h3 { margin: 8px 0 2px; font: 600 22px/1.15 Fraunces, Georgia, serif; text-wrap: balance }
+.tag .hand { margin: 4px 0 10px; font: 500 21px/1.15 Caveat, cursive; color: #3a3226 }
+.tag .hand.muted { color: #85785f }
+.tag .artist { margin: -2px 0 10px; font: 14px/1.35 Fraunces, Georgia, serif }
+.tag .artist span, .tag .how span, .fields span { font: 600 9.5px/1 "Instrument Sans", system-ui, sans-serif; letter-spacing: .18em; color: #9a8b70; text-transform: uppercase }
+.tag .artist em { display: block; font-size: 12.5px; color: #85785f }
+.fields { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding-top: 10px; border-top: 1px dashed #cdbf9f }
+.fields span { display: block; margin-bottom: 4px }
+.fields b { font: 600 15px/1.1 Fraunces, Georgia, serif }
+.tag .how { margin: 10px 0 0; font: 13px/1.4 "Instrument Sans", system-ui, sans-serif; color: #5b5140 }
+
+@media (prefers-reduced-motion: reduce) { .album, .album-stage, .inspect, .tag { animation: none } .stamp, .tilt, .card { transition: none } }
+
+/* entry point on the main scene: a tiny closed binder */
+.book-btn { position: absolute; top: 18px; right: 18px; display: grid; justify-items: center; gap: 4px; border: 0; background: none; cursor: pointer; padding: 4px; color: #e9dfc9; font: italic 13px Fraunces, Georgia, serif; text-shadow: 0 1px 6px rgba(0, 0, 0, .7) }
+.book-btn .mini-book { width: 34px; height: 44px; border-radius: 2px 5px 5px 2px; background: #6f121c; position: relative;
+  box-shadow: inset 3px 0 4px rgba(0, 0, 0, .35), inset 0 0 0 1px rgba(0, 0, 0, .25), 0 6px 14px rgba(0, 0, 0, .5); display: grid; place-items: center; font: 700 15px Caveat, cursive; color: #e2b552 }
+.book-btn .mini-book::after { content: ""; position: absolute; inset: 3px; border: 1px dashed rgba(236, 220, 180, .45); border-radius: 2px }
+.book-btn:active .mini-book { transform: scale(.95) }
