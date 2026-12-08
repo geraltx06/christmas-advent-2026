@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { drawWriting, drawPolaroid, drawPlaceholderArt, drawTape, fibre, zoneAt, WRITING_ZONES, POLAROID_ZONES } from './lib/draw'
@@ -115,6 +115,10 @@ export default function Postcard({ card, day, ctrl, fontsReady, editing, caretOn
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [day, tex, fontsReady])
 
+  // never culled: the card's shaders compile and its textures upload while it waits off-screen
+  // behind the curtains, not in the middle of the reveal
+  useLayoutEffect(() => { group.current.traverse((o) => { o.frustumCulled = false }) }, [])
+
   const ui = useRef({})
   ui.current.redraw = () => {
     const state = { active: editing, caretOn, hints: editable }
@@ -145,8 +149,10 @@ export default function Postcard({ card, day, ctrl, fontsReady, editing, caretOn
       c.rx += c.vx * dt
     } else if (performance.now() - c.lt > 60) { c.vy *= 0.8; c.vx *= 0.8 }
 
-    c.vp += ((0 - c.y) * 36 - c.vp * 8) * dt
-    c.y += c.vp * dt
+    if (!c.held) {
+      c.vp += ((0 - c.y) * 36 - c.vp * 8) * dt
+      c.y += c.vp * dt
+    }
 
     const live = !c.drag && !c.lifted && !c.editing && c.flight < 0.01
     const k = Math.min(1, dt * 4)

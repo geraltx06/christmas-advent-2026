@@ -6,3 +6,4 @@ import { createDiorama } from './diorama'
 
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches || new URLSearchParams(location.search).get('parallax') === 'off'
 window.diorama = createDiorama(document.getElementById('stage'), { parallax: !still })
+window.diorama.ready.then(() => window.diorama.open())

@@ -17,6 +17,7 @@ export default function App() {
   const [card, setCard] = useState(BLANK)
   const [mode, setMode] = useState('compose')
   const [fontsReady, setFontsReady] = useState(false)
+  const [staged, setStaged] = useState(false)
   const [lifted, setLifted] = useState(false)
   const [editing, setEditing] = useState(null)
   const [caretOn, setCaretOn] = useState(true)
@@ -125,11 +126,23 @@ export default function App() {
     later(1500, () => ctrl.show('writing'))
   }, [ctrl])
 
+  // the curtain stays shut until the fonts, the painted diorama and the card's first frames are in
   useEffect(() => {
-    route()
+    if (!fontsReady) return
+    let live = true
+    Promise.race([ctrl.diorama?.ready, new Promise((r) => setTimeout(r, 8000))])
+      .then(() => requestAnimationFrame(() => requestAnimationFrame(() => live && setStaged(true))))
+    return () => { live = false }
+  }, [fontsReady, ctrl])
+
+  useEffect(() => {
+    if (!staged) return
+    ctrl.diorama?.open()
+    // the card comes on once the curtains are well on their way
+    const cue = setTimeout(() => { ctrl.held = false; route() }, ctrl.diorama ? 900 : 0)
     window.addEventListener('hashchange', route)
-    return () => window.removeEventListener('hashchange', route)
-  }, [route])
+    return () => { clearTimeout(cue); window.removeEventListener('hashchange', route) }
+  }, [staged, route, ctrl])
 
   // ---------- posting ----------
   const ready = card.m.trim() && card.f.trim()
@@ -155,7 +168,7 @@ export default function App() {
       setBusy(false)
     })
   }
-  ctrl.onMailbox = mode === 'compose' ? post : null
+  ctrl.onMailbox = staged && mode === 'compose' ? post : null
   const unpost = () => {
     ctrl.doorTo = 1; ctrl.flagTo = 0
     later(250, () => { ctrl.flightTo = 0 })
@@ -171,7 +184,8 @@ export default function App() {
     location.hash = ''
   }
 
-  const hint = posted ? null
+  const hint = !staged ? 'Warming up the post office…'
+    : posted ? null
     : notice ? notice
     : editing ? (coarse ? 'Writing on the card. Tap anywhere else when you are done.' : 'Writing on the card · Tab for the next line · Esc when done')
     : lifted ? 'Tap the caption to write · tap the photo to switch film or song'

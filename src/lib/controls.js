@@ -7,6 +7,7 @@ export function createControls() {
     hx: 0, hy: 0, tiltX: 0, tiltY: 0,
     bx: 0, by: 0, zoom: 1,
     y: 2.4, vp: 0,               // drop-in intro
+    held: true,                  // card waits above the stage until the curtain opens
     lifted: false,
     flight: 0, flightTo: 0,      // 0 = in your hands, 1 = inside the mailbox
     door: 0, doorTo: 0, flag: 0, flagTo: 0,

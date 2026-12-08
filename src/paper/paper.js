@@ -99,6 +99,7 @@ export function along(pl, t) {
 
 // ---- shared defs ----
 let defs = null
+export let grainTile = null // the grain as a canvas, for pieces drawn straight onto a canvas
 const made = new Set()
 
 export function createDefs() {
@@ -151,6 +152,7 @@ function grain() {
       x.stroke()
     })
   }
+  grainTile = c
   return h('pattern', { id: 'paper-grain', patternUnits: 'userSpaceOnUse', width: S, height: S },
     h('image', { href: c.toDataURL(), width: S, height: S }))
 }

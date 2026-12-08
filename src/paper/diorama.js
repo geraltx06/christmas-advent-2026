@@ -9,8 +9,8 @@ const LAYERS = [
   ['sky', 0.03], ['mountains-far', 0.07], ['mountains-near', 0.11], ['forest-far', 0.16], ['forest-mid', 0.24],
   ['structures', 0.32], ['decorations', 0.36], ['ground', 0.44], ['foreground', 0.62],
 ]
-const SHIFT = 18 // px a layer with parallax 1 moves at the edge of the screen
-const BLEED = 16 // px painted past each edge so parallax never shows a seam
+const SHIFT = 30 // px a layer with parallax 1 moves at the edge of the screen
+const BLEED = 24 // px painted past each edge so parallax never shows a seam
 const MAILBOX = { x: 1248, y: 866, height: 200 }
 
 function sky(L) {
@@ -128,21 +128,25 @@ export function createDiorama(root, { parallax = true } = {}) {
   const theatre = createTheatre()
   layers.set('theatre', theatre)
   for (const L of layers.values()) root.append(L.el)
+  // the curtains are shut from the very first frame, before any layer has been painted
+  theatre.build(root.clientWidth || innerWidth, root.clientHeight || innerHeight)
 
   // size, the slice mapping from the 1600x900 design onto it, and painting the layers at that size
-  let W = 1, H = 1, job = 0, timer = 0
+  let W = 1, H = 1, job = 0, timer = 0, painted
+  const ready = new Promise((r) => { painted = r })
   const paint = async () => {
     const mine = ++job, dpr = Math.min(devicePixelRatio || 1, 1.5)
     const s = Math.max(W / VIEW.w, H / VIEW.h), ox = (W - VIEW.w * s) / 2, oy = (H - VIEW.h * s) / 2
     const box = [(-BLEED - ox) / s, (-BLEED - oy) / s, (W + 2 * BLEED) / s, (H + 2 * BLEED) / s]
     theatre.build(W, H)
-    for (const L of layers.values()) {
+    // the theatre first, so the valance is up before anything behind the closed curtains
+    for (const L of new Set([theatre, theatre.drapes, ...layers.values()])) {
       if (mine !== job) return // a newer resize took over
       if (!L.canvas) continue
-      const full = L === theatre
+      const full = !!L.full
       await rasterize(L, full ? [0, 0, W, H] : box, full ? W : W + 2 * BLEED, full ? H : H + 2 * BLEED, dpr)
-      L.el.classList.add('painted')
     }
+    painted()
   }
   const ro = new ResizeObserver(([e]) => {
     W = e.contentRect.width; H = e.contentRect.height
@@ -177,6 +181,8 @@ export function createDiorama(root, { parallax = true } = {}) {
   const last = { door: -1, flag: -1 }
   const api = {
     layers,
+    ready, // resolves once every layer has been painted
+    open: () => theatre.open(), // draw the curtains back
     // pieces live in each layer's SVG; after moving or recolouring one, call redraw()
     find: (name) => [...layers.values()].map((L) => L.svg.querySelector(`[data-name="${name}"]`)).find(Boolean),
     redraw: () => paint(),

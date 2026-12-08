@@ -1,6 +1,6 @@
 // The theatre: burgundy curtains gathered into gold tiebacks and a scalloped valance, laid out
 // in real pixels (rebuilt on resize) so the drapes never stretch. The frame itself is CSS.
-import { C, h, piece, poly, blob, cut, shade, vary, seeded, lerp, n1, pt } from './paper'
+import { C, h, piece, poly, blob, cut, shade, vary, seeded, lerp, n1, pt, grainTile } from './paper'
 
 const DRAPE = { blur: 14, dist: 8, opacity: 0.55 }
 const FOLD = { blur: 5, dist: 2.5, opacity: 0.42 }
@@ -10,17 +10,72 @@ export function createTheatre() {
   const el = document.createElement('div')
   el.className = 'paper-layer paper-theatre'
   el.dataset.layer = 'theatre'
-  const svg = h('svg', { 'aria-hidden': 'true' }), canvas = document.createElement('canvas')
-  el.append(canvas)
+  // three sheets, back to front: the drapes at rest (painted once with grain and shadows), the drapes
+  // while they move (drawn every frame, plain, always covering the resting ones), and the valance
+  const svg = h('svg', { 'aria-hidden': 'true' }), live = document.createElement('canvas'), canvas = document.createElement('canvas')
+  const drapes = { svg: h('svg', { 'aria-hidden': 'true' }), canvas: document.createElement('canvas'), full: true }
+  live.className = 'live'
+  el.append(drapes.canvas, live, canvas)
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+  let sides = [], W = 1, H = 1, t = 0, done = false, grain
+  const draw = () => {
+    if (done) return
+    // same resolution as the painted drapes, so the hand-over at the end is seamless
+    const dpr = Math.min(devicePixelRatio || 1, 1.5)
+    if (live.width !== Math.round(W * dpr) || live.height !== Math.round(H * dpr)) { live.width = Math.round(W * dpr); live.height = Math.round(H * dpr) }
+    const x = live.getContext('2d'), e = t < 0.5 ? 4 * t * t * t : 1 - (2 - 2 * t) ** 3 / 2
+    grain ??= x.createPattern(grainTile, 'repeat')
+    x.setTransform(dpr, 0, 0, dpr, 0, 0)
+    x.clearRect(0, 0, W, H)
+    for (const s of sides) {
+      const list = s.strips(e)
+      if (s.side < 0) list.reverse()
+      // a hard offset copy under each fold stands in for its shadow (blurred canvas shadows are too slow per
+      // frame): a crease on the fold drawn before it, and a deeper one from the leading edge onto the stage
+      for (const { pts, color, j } of list) {
+        x.fillStyle = 'rgba(5, 11, 22, 0.38)'; trace(x, pts, j === list.length - 1 ? 7 * s.side : -3); x.fill()
+        x.fillStyle = color; trace(x, pts); x.fill()
+      }
+      // the paper grain over the whole drape in one pass, as on the painted pieces
+      x.beginPath(); for (const { pts } of list) trace(x, pts, 0, true)
+      x.fillStyle = grain; x.globalAlpha = 0.9; x.fill(); x.globalAlpha = 1
+      x.strokeStyle = C.gold; x.lineWidth = 3; x.globalAlpha = 0.9
+      trace(x, s.braid(e)); x.stroke()
+      x.globalAlpha = 1
+    }
+  }
+  const finish = () => {
+    t = 1; draw(); done = true
+    el.classList.add('opened')
+    setTimeout(() => { live.hidden = true }, 700)
+  }
   return {
-    id: 'theatre', el, svg, canvas, parallax: 0.02, offset: [0, 0],
+    id: 'theatre', el, svg, canvas, drapes, full: true, parallax: 0.02, offset: [0, 0],
     build(w, hgt) {
+      W = w; H = hgt
       const rnd = seeded(31), vh = Math.max(54, Math.min(118, hgt * 0.12)), cw = Math.max(54, Math.min(220, w * 0.11))
-      svg.setAttribute('viewBox', `0 0 ${w} ${hgt}`)
-      svg.replaceChildren(curtain(w, hgt, cw, vh, 1, rnd), curtain(w, hgt, cw, vh, -1, rnd), valance(w, vh, rnd))
+      sides = [1, -1].map((side) => curtain(w, hgt, cw, vh, side, rnd))
+      for (const s of [svg, drapes.svg]) s.setAttribute('viewBox', `0 0 ${w} ${hgt}`)
+      drapes.svg.replaceChildren(...sides.map((s) => s.g))
+      svg.replaceChildren(valance(w, vh, rnd))
+      draw()
+    },
+    // draw the curtains back from closed to their tiebacks
+    open() {
+      if (done || t > 0) return
+      if (calm) return finish()
+      let t0
+      const step = (now) => {
+        t0 ??= now // timed from the first frame actually drawn, so it never starts with a jump
+        t = Math.min(1, (now - t0) / 2600)
+        if (t < 1) { draw(); requestAnimationFrame(step) } else finish()
+      }
+      requestAnimationFrame(step)
     },
   }
 }
+
+const trace = (x, pts, d = 0, more = false) => { if (!more) x.beginPath(); pts.forEach(([px, py], i) => (i ? x.lineTo(px + d, py) : x.moveTo(px + d, py))) }
 
 // inner edge of a drape: straight under the valance, gathered into the tieback, flaring to the floor
 function edge(hgt, cw, vh) {
@@ -34,27 +89,34 @@ function edge(hgt, cw, vh) {
 }
 
 function curtain(w, hgt, cw, vh, side, rnd) {
-  const inner = edge(hgt, cw, vh), X = (x) => (side > 0 ? x : w - x), tie = hgt * 0.6
-  const g = h('g', { class: 'paper-obj curtain', 'data-name': side > 0 ? 'curtain-left' : 'curtain-right', filter: cut(DRAPE) })
+  const open = edge(hgt, cw, vh), X = (x) => (side > 0 ? x : w - x), tie = hgt * 0.6
   const us = [0, 0.15, 0.31, 0.47, 0.63, 0.8, 1].map((u, i) => (i && i < 6 ? u + (rnd() - 0.5) * 0.04 : u))
   const tones = [0.05, -0.05, 0.02, -0.09, 0.06, -0.03]
-  const strips = []
-  for (let j = 0; j < us.length - 1; j++) {
-    const a = [], b = []
-    for (let k = 0; k <= 40; k++) {
-      const y = -10 + (k / 40) * (hgt + 30), xi = inner(y), wob = Math.sin(y * 0.02 + j) * 1.2
-      a.push([X(us[j] * xi - (j ? 0 : 30) + wob), y])
-      b.unshift([X(us[j + 1] * xi + wob), y])
-    }
-    strips.push(h('g', { filter: cut(FOLD) }, piece(poly([...a, ...b]), vary(shade(C.burgundy, tones[j]), rnd, 0.015), { grain: 0.9 })))
+  const colors = tones.map((tn) => vary(shade(C.burgundy, tn), rnd, 0.015))
+  // e = how far open: 0 meets its partner just past the middle, 1 is gathered into the tieback
+  const inner = (e) => (e >= 1 ? open : (y) => lerp(w / 2 + 6, open(y), e))
+  const strips = (e) => {
+    const xi = inner(e)
+    return colors.map((color, j) => {
+      const a = [], b = []
+      for (let k = 0; k <= 40; k++) {
+        const y = -10 + (k / 40) * (hgt + 30), x = xi(y), wob = Math.sin(y * 0.02 + j) * 1.2
+        a.push([X(us[j] * x - (j ? 0 : 30) + wob), y])
+        b.unshift([X(us[j + 1] * x + wob + 1.5), y]) // a hair of overlap so no seam opens between folds
+      }
+      return { pts: [...a, ...b], color, j }
+    })
   }
-  // the fold on the open side sits on top, so its shadow falls across the ones behind
-  g.append(...(side > 0 ? strips : strips.reverse()))
   // gold braid down the leading edge
-  const braid = Array.from({ length: 41 }, (_, k) => { const y = vh + (k / 40) * (hgt - vh + 20); return [X(inner(y) - 3), y] })
-  g.append(h('path', { d: 'M' + braid.map(pt).join('L'), fill: 'none', stroke: C.gold, 'stroke-width': 3, opacity: 0.9 }))
+  const braid = (e) => { const xi = inner(e); return Array.from({ length: 41 }, (_, k) => { const y = vh + (k / 40) * (hgt - vh + 20); return [X(xi(y) - 3), y] }) }
+
+  const g = h('g', { class: 'paper-obj curtain', 'data-name': side > 0 ? 'curtain-left' : 'curtain-right', filter: cut(DRAPE) })
+  const folds = strips(1).map(({ pts, color }) => h('g', { filter: cut(FOLD) }, piece(poly(pts), color, { grain: 0.9 })))
+  // the fold on the open side sits on top, so its shadow falls across the ones behind
+  g.append(...(side > 0 ? folds : folds.reverse()))
+  g.append(h('path', { d: 'M' + braid(1).map(pt).join('L'), fill: 'none', stroke: C.gold, 'stroke-width': 3, opacity: 0.9 }))
   // tieback cord round the gathered drape, and its tassel
-  const xi = inner(tie) + 10
+  const xi = open(tie) + 10
   const band = [[-6, tie - 9], [xi * 0.5, tie - 12], [xi, tie - 6], [xi, tie + 7], [xi * 0.5, tie + 4], [-6, tie + 9]].map(([x, y]) => [X(x), y])
   let twist = ''
   for (let x = 4; x < xi - 2; x += 7) twist += `M${n1(X(x))} ${n1(tie - 8)}L${n1(X(x + 5))} ${n1(tie + 6)}`
@@ -66,7 +128,7 @@ function curtain(w, hgt, cw, vh, side, rnd) {
     h('circle', { cx: n1(tx), cy: n1(cord + 5), r: 6, fill: shade(C.gold, 0.05) }),
     piece(poly([[tx - 7, cord + 9], [tx + 7, cord + 9], [tx + 11, cord + 44], [tx - 11, cord + 44]]), C.gold, { grain: 0.6 }),
     h('path', { d: Array.from({ length: 6 }, (_, k) => `M${n1(tx - 8 + k * 3.2)} ${n1(cord + 14)}L${n1(tx - 10 + k * 4)} ${n1(cord + 43)}`).join(''), stroke: shade(C.gold, -0.2), 'stroke-width': 0.9 })))
-  return g
+  return { g, side, strips, braid }
 }
 
 function valance(w, vh, rnd) {
