@@ -126,6 +126,7 @@
 /* ---------- spiral coil ---------- */
 .coil-layer { position: absolute; inset: 0; pointer-events: none }
 .coil-layer.under { z-index: 30 }  /* above resting leaves (10-14), below turning ones (40+) */
+.coil-layer.shadow { z-index: 55 } /* over the leaves; faded by angle so it never pops */
 .coil-layer.over { z-index: 60 }
 .coil { position: absolute; left: 0; top: 0; overflow: visible }
 
