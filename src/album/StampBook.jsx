@@ -74,47 +74,59 @@ function Holes({ side }) {
   return <div className={`holes ${side}`} />
 }
 
-// The spiral wire, drawn once for the open book. Each loop leaves a hole on the left page,
-// arcs over the gutter towards the light, and dives into the matching hole on the right.
-function Coil({ L, coilRef }) {
-  const { G, M, pitch, n, pad, holeX, H, ww, slant } = L
-  const hx = G / 2 + holeX
-  const w = hx * 2 + pitch * 2
-  const x0 = w / 2
-  const lift = ww * 2
-  const loops = []
-  for (let i = 0; i < n; i++) {
-    const y = M + pad + i * pitch
-    loops.push(`M${x0 - hx} ${y + slant}C${x0 - hx * 0.5} ${y + slant - lift} ${x0 + hx * 0.5} ${y - slant - lift} ${x0 + hx} ${y - slant}`)
-  }
-  const d = loops.join('')
-  return (
-    <svg ref={coilRef} className="coil" width={w} height={H} viewBox={`0 0 ${w} ${H}`} style={{ left: `calc(50% - ${x0}px)`, transformOrigin: `${x0 + hx}px 50%` }} aria-hidden="true">
-      <defs>
-        <linearGradient id="wire" x1="0" x2={w} y1="0" y2="0" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#2a1d08" />
-          <stop offset={(x0 - hx * 0.82) / w} stopColor="#6b4c17" />
-          <stop offset={(x0 - hx * 0.35) / w} stopColor="#d4a748" />
-          <stop offset={(x0 - hx * 0.08) / w} stopColor="#fff0bf" />
-          <stop offset={(x0 + hx * 0.25) / w} stopColor="#e0b458" />
-          <stop offset={(x0 + hx * 0.7) / w} stopColor="#8f6420" />
-          <stop offset="1" stopColor="#2a1d08" />
-        </linearGradient>
-        <filter id="wire-shadow" x="-20%" y="-5%" width="140%" height="110%">
-          <feGaussianBlur stdDeviation={Math.max(1, ww * 0.45)} />
-        </filter>
-      </defs>
-      {/* cast shadow on the paper, falling down and right, away from the light */}
-      <path d={d} fill="none" stroke="rgba(30,15,0,.55)" strokeWidth={ww * 1.25} strokeLinecap="round" transform={`translate(${ww * 0.7} ${ww * 1.4})`} filter="url(#wire-shadow)" />
-      {/* contact shadow where the wire meets the holes */}
-      <path d={d} fill="none" stroke="rgba(20,10,0,.35)" strokeWidth={ww * 1.05} strokeLinecap="round" transform={`translate(${ww * 0.2} ${ww * 0.4})`} />
-      {/* the wire: dark core, lit metal, then a hot specular line on top */}
-      <path d={d} fill="none" stroke="#3a2a0c" strokeWidth={ww} strokeLinecap="round" />
-      <path d={d} fill="none" stroke="url(#wire)" strokeWidth={ww * 0.74} strokeLinecap="round" transform={`translate(0 ${-ww * 0.08})`} />
-      <path d={d} fill="none" stroke="rgba(255,250,228,.85)" strokeWidth={ww * 0.16} strokeLinecap="round" transform={`translate(${-ww * 0.05} ${-ww * 0.26})`} strokeDasharray={`0 ${hx * 0.55} ${hx * 0.7} ${hx * 3}`} />
-      <path d={d} fill="none" stroke="rgba(255,255,255,.18)" strokeWidth={ww * 0.12} strokeLinecap="round" transform={`translate(0 ${ww * 0.28})`} />
+// The spiral wire. Each loop is a real circle of radius R around the binding axis (the same
+// axis the leaves rotate about), projected with the same perspective as the leaves, so every
+// hole rides exactly on its loop. While a leaf turns, each loop is split at that leaf's hole:
+// the arc on the side the leaf leans towards is under it, the rest is on top.
+function Coil({ L, under, over }) {
+  const { W, H, ww, G, holeX } = L
+  const R = G / 2 + holeX
+  const g = (id, stops) => (
+    <linearGradient id={id} x1={W / 2 - R} x2={W / 2 + R} y1="0" y2="0" gradientUnits="userSpaceOnUse">
+      {stops.map(([o, c, a = 1]) => <stop key={o} offset={o} stopColor={c} stopOpacity={a} />)}
+    </linearGradient>
+  )
+  const layer = (ref, cls, withShadow) => (
+    <svg className={`coil ${cls}`} width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+      {withShadow && (
+        <defs>
+          {g('wire', [[0, '#3a2a0c'], [0.12, '#7a5719'], [0.35, '#d9ad52'], [0.5, '#fbe7ae'], [0.62, '#e2b75c'], [0.85, '#8f6420'], [1, '#3a2a0c']])}
+          {g('spec', [[0, '#fff', 0], [0.3, '#fff', 0], [0.44, '#fffbe8', 0.95], [0.56, '#fff', 0.5], [0.7, '#fff', 0], [1, '#fff', 0]])}
+          <filter id="wire-shadow" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation={Math.max(1, ww * 0.5)} /></filter>
+        </defs>
+      )}
+      {withShadow && <path data-k="shadow" fill="none" stroke="rgba(30,15,0,.5)" strokeWidth={ww * 1.2} strokeLinecap="round" strokeLinejoin="round" filter="url(#wire-shadow)" transform={`translate(${ww * 0.8} ${ww * 1.5})`} />}
+      <path data-k="core" fill="none" stroke="#3a2a0c" strokeWidth={ww} strokeLinecap="round" strokeLinejoin="round" />
+      <path data-k="body" fill="none" stroke="url(#wire)" strokeWidth={ww * 0.72} strokeLinecap="round" strokeLinejoin="round" transform={`translate(0 ${-ww * 0.08})`} />
+      <path data-k="spec" fill="none" stroke="url(#spec)" strokeWidth={ww * 0.2} strokeLinecap="round" strokeLinejoin="round" transform={`translate(0 ${-ww * 0.24})`} />
     </svg>
   )
+  return (<>
+    <div ref={under} className="coil-layer under">{layer(null, 'u', true)}</div>
+    <div ref={over} className="coil-layer over">{layer(null, 'o', false)}</div>
+  </>)
+}
+
+const DEG = Math.PI / 180
+function arcPath(L, persp, from, to) {
+  if (to - from < 0.01) return ''
+  const { W, H, M, pad, pitch, n, slant, G, holeX } = L
+  const R = G / 2 + holeX
+  const steps = Math.max(2, Math.ceil((to - from) / 10))
+  let d = ''
+  for (let i = 0; i < n; i++) {
+    const yi = M + pad + i * pitch
+    for (let k = 0; k <= steps; k++) {
+      const f = (from + ((to - from) * k) / steps) * DEG
+      const x = R * Math.cos(f), z = R * Math.sin(f), y = yi - slant * Math.cos(f)
+      const sc = persp / (persp - z)
+      d += `${k ? 'L' : 'M'}${(W / 2 + x * sc).toFixed(2)} ${(H / 2 + (y - H / 2) * sc).toFixed(2)}`
+    }
+  }
+  return d
+}
+function setPaths(layer, d) {
+  layer?.querySelectorAll('path[data-k]').forEach((p) => { if (p.getAttribute('d') !== d) p.setAttribute('d', d) })
 }
 
 function Slot({ slot, away, lifting }) {
@@ -227,11 +239,12 @@ export default function StampBook({ onClose }) {
   const [lifting, setLifting] = useState(null)
 
   const book = useRef()
-  const coil = useRef()
+  const coilU = useRef()
+  const coilO = useRef()
+  const coilKey = useRef('')
   const castR = useRef()
   const castL = useRef()
   const floorL = useRef()
-  const offs = useRef(new Float32Array(LEAVES))
   const leafEls = useRef([])
   const ang = useRef(new Float32Array(LEAVES))
   const vel = useRef(new Float32Array(LEAVES))
@@ -265,22 +278,17 @@ export default function StampBook({ onClose }) {
     const apply = () => {
       const { W, G } = Lref.current
       const a = ang.current
-      const settled = Math.round(posRef.current)
       let cast = 0, castSide = null
+      let low = 0, high = 180 // the coil arcs [0,low] and [high,180] are under turning leaves
+      const persp = Math.round(W * 2.4)
       for (let i = 0; i < LEAVES; i++) {
         const el = leafEls.current[i]
         if (!el) continue
         const moving = Math.abs(a[i] - tgt.current[i]) > 0.3 || drag.current?.leaf === i
-        // a sheet that is lifting off the pile passes over the coil (z 30), which then shows
-        // through its holes; lying flat, it sits under the wire like the rest of the stack
-        const lifted = moving && a[i] > 22 && a[i] < 158
-        const z = (a[i] < 90 ? LEAVES - i : i) + (lifted ? 40 : moving ? 20 : 10)
-        // the page block: sheets lower in the pile sit a hair lower and further out
-        const depth = i === 0 ? 0 : a[i] < 90 ? i - settled : settled - 1 - i
-        offs.current[i] += ((Math.max(0, depth) * 1.1) - offs.current[i]) * 0.2
-        const o = offs.current[i]
+        const z = (a[i] < 90 ? LEAVES - i : i) + (moving ? 40 : 10)
+        if (moving && a[i] > 0.01 && a[i] < 179.99) { if (a[i] < 90) low = Math.max(low, a[i]); else high = Math.min(high, a[i]) }
         el.style.zIndex = z
-        el.style.transform = `translate3d(${a[i] < 90 ? o : -o}px, ${o * 0.9}px, 0) perspective(${Math.round(W * 2.4)}px) rotateY(${-a[i]}deg)`
+        el.style.transform = `perspective(${persp}px) rotateY(${-a[i]}deg)`
         const s = Math.sin((a[i] * Math.PI) / 180)
         el.style.setProperty('--shade', s.toFixed(3))
         el.style.setProperty('--lit', Math.max(0, Math.sin(((a[i] - 20) * Math.PI) / 140)).toFixed(3))
@@ -294,11 +302,15 @@ export default function StampBook({ onClose }) {
       const ease = open * open * (3 - 2 * open)
       if (book.current) book.current.style.transform = `translateX(${(-W / 4 - G / 4) * (1 - ease)}px)`
       if (floorL.current) floorL.current.style.opacity = ease.toFixed(3)
-      if (coil.current) {
-        const { holeX } = Lref.current
-        const hx = G / 2 + holeX
-        const closed = (hx * 0.35 + G * 0.1) / (2 * hx)
-        coil.current.style.transform = `scaleX(${(closed + (1 - closed) * ease).toFixed(4)})`
+      const key = `${low.toFixed(2)}|${high.toFixed(2)}|${W}`
+      if (key !== coilKey.current) {
+        coilKey.current = key
+        const L = Lref.current
+        const full = arcPath(L, persp, 0, 180)
+        const under = arcPath(L, persp, 0, low) + arcPath(L, persp, high, 180)
+        const overD = arcPath(L, persp, low, high)
+        coilU.current?.querySelectorAll('path[data-k]').forEach((p) => p.setAttribute('d', p.dataset.k === 'shadow' ? full : under))
+        setPaths(coilO.current, overD)
       }
     }
     const tick = (now) => {
@@ -466,17 +478,15 @@ export default function StampBook({ onClose }) {
               <div className="face front">
                 {i === 0 ? <CoverFront count={count} /> : pageAt(2 * (i - 1)) != null && <Page index={2 * (i - 1)} side="front" away={awayId} lifting={lifting} />}
                 <div className="shade" />
-                <div className="stubs left" />
               </div>
               <div className="face back">
                 {i === 0 ? <InsideFront count={count} /> : pageAt(2 * (i - 1) + 1) != null ? <Page index={2 * (i - 1) + 1} side="back" away={awayId} lifting={lifting} /> : <div className="page back blankpage"><Holes side="right" /></div>}
                 <div className="shade" />
-                <div className="stubs right" />
               </div>
             </div>
           ))}
 
-          <Coil L={L} coilRef={coil} />
+          <Coil L={L} under={coilU} over={coilO} />
         </div>
         {pos === 0 && <p className="album-hint">Tap the book to open it</p>}
       </div>

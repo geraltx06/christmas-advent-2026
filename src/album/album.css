@@ -124,7 +124,10 @@
 .blankpage { background-color: #fcfbf6 }
 
 /* ---------- spiral coil ---------- */
-.coil { position: absolute; top: 0; z-index: 30; pointer-events: none; overflow: visible; will-change: transform }
+.coil-layer { position: absolute; inset: 0; pointer-events: none }
+.coil-layer.under { z-index: 30 }  /* above resting leaves (10-14), below turning ones (40+) */
+.coil-layer.over { z-index: 60 }
+.coil { position: absolute; left: 0; top: 0; overflow: visible }
 
 /* the holes are cut for real (masks built in JS), so the wire shows through a turning page */
 .page.front, .base-right .leather, .cover-front { -webkit-mask: var(--mask-pl) 0 0 / 100% 100% no-repeat; mask: var(--mask-pl) 0 0 / 100% 100% no-repeat }
@@ -149,17 +152,6 @@
 .edge.e-top, .edge.e-bot { left: 0; right: calc(var(--W) * .012); height: var(--t); --edge-dir: to bottom }
 .edge.e-top { top: calc(var(--t) / -2); transform: rotateX(90deg) }
 .edge.e-bot { top: calc(100% - var(--t) / 2); transform: rotateX(-90deg) }
-
-/* wire stubs: the bit of each coil loop that runs from the hole over the page's inner edge.
-   They live on the turning face, so the wire stays threaded through the holes all the way round. */
-.stubs { position: absolute; width: calc(var(--hole-x) + var(--pitch) * .1); height: calc(var(--pitch) * var(--n)); top: calc(var(--pad) - var(--pitch) / 2); pointer-events: none;
-  background:
-    linear-gradient(to bottom, transparent calc(50% - var(--ww) / 2), #4a3510 calc(50% - var(--ww) / 2), #c9973a calc(50% - var(--ww) * .25), #fff0bf calc(50% - var(--ww) * .1), #d9a64a calc(50% + var(--ww) * .15), #5e4213 calc(50% + var(--ww) / 2), rgba(30, 15, 0, .35) calc(50% + var(--ww) / 2), transparent calc(50% + var(--ww) * 1.1)) 0 0 / 100% var(--pitch) repeat-y }
-.stubs.left { left: calc(var(--pitch) * -.1); margin-top: calc(var(--slant) * -1) }
-.stubs.right { right: calc(var(--pitch) * -.1); margin-top: var(--slant) }
-.leaf.cover .stubs { top: calc(var(--M) + var(--pad) - var(--pitch) / 2) }
-.leaf .face .stubs { -webkit-mask: linear-gradient(to right, #000 70%, rgba(0,0,0,.6)); mask: linear-gradient(to right, #000 70%, rgba(0,0,0,.6)) }
-.leaf .face .stubs.right { -webkit-mask: linear-gradient(to left, #000 70%, rgba(0,0,0,.6)); mask: linear-gradient(to left, #000 70%, rgba(0,0,0,.6)) }
 
 /* punched holes: one per loop, slightly offset up or down to follow the wire's slant */
 .holes { position: absolute; width: calc(var(--ww) * 3); height: calc(var(--pitch) * var(--n)); top: calc(var(--pad) - var(--pitch) / 2);
