@@ -23,6 +23,21 @@ const LEATHER_KEYS = Object.keys(LEATHERS)
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
 const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
+// Real punched holes: an SVG mask that cuts one small oval per coil loop, so whatever is behind
+// a page (the wire, while the page turns over it) shows through. `slant` follows the wire.
+function holeMask(w, h, side, top, { pitch, n, pad, holeX }) {
+  const rx = pitch * 0.17, ry = pitch * 0.14
+  const cx = side === 'left' ? holeX : w - holeX
+  const dy = side === 'left' ? -0.2 * pitch : 0.2 * pitch
+  let d = `M0 0H${w}V${h}H0Z`
+  for (let i = 0; i < n; i++) {
+    const cy = top + pad + i * pitch + dy
+    d += `M${cx - rx} ${cy}a${rx} ${ry} 0 1 0 ${rx * 2} 0a${rx} ${ry} 0 1 0 ${-rx * 2} 0Z`
+  }
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><path fill-rule="evenodd" d="${d}"/></svg>`
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`
+}
+
 function useLayout() {
   const measure = () => {
     const vw = window.innerWidth, vh = window.innerHeight
@@ -256,7 +271,10 @@ export default function StampBook({ onClose }) {
         const el = leafEls.current[i]
         if (!el) continue
         const moving = Math.abs(a[i] - tgt.current[i]) > 0.3 || drag.current?.leaf === i
-        const z = (a[i] < 90 ? LEAVES - i : i) + (moving ? 40 : 10)
+        // a sheet that is lifting off the pile passes over the coil (z 30), which then shows
+        // through its holes; lying flat, it sits under the wire like the rest of the stack
+        const lifted = moving && a[i] > 9 && a[i] < 171
+        const z = (a[i] < 90 ? LEAVES - i : i) + (lifted ? 40 : moving ? 20 : 10)
         // the page block: sheets lower in the pile sit a hair lower and further out
         const depth = i === 0 ? 0 : a[i] < 90 ? i - settled : settled - 1 - i
         offs.current[i] += ((Math.max(0, depth) * 1.1) - offs.current[i]) * 0.2
@@ -402,6 +420,8 @@ export default function StampBook({ onClose }) {
   }
 
   const vars = {
+    '--mask-pl': holeMask(L.P, L.PH, 'left', 0, L), '--mask-pr': holeMask(L.P, L.PH, 'right', 0, L),
+    '--mask-cl': holeMask(L.W / 2 - L.G / 2, L.H, 'left', L.M, L), '--mask-cr': holeMask(L.W / 2 - L.G / 2, L.H, 'right', L.M, L),
     '--pitch': `${L.pitch}px`, '--pad': `${L.pad}px`, '--n': L.n, '--hole-x': `${L.holeX}px`,
     '--W': `${L.W}px`, '--H': `${L.H}px`, '--P': `${L.P}px`, '--PH': `${L.PH}px`, '--M': `${L.M}px`, '--G': `${L.G}px`,
     '--leather': leather.base, '--leather-edge': leather.edge, '--stitch': leather.stitch,
@@ -438,10 +458,12 @@ export default function StampBook({ onClose }) {
               <div className="face front">
                 {i === 0 ? <CoverFront count={count} /> : pageAt(2 * (i - 1)) != null && <Page index={2 * (i - 1)} side="front" away={awayId} lifting={lifting} />}
                 <div className="shade" />
+                <div className="stubs left" />
               </div>
               <div className="face back">
                 {i === 0 ? <InsideFront count={count} /> : pageAt(2 * (i - 1) + 1) != null ? <Page index={2 * (i - 1) + 1} side="back" away={awayId} lifting={lifting} /> : <div className="page back blankpage"><Holes side="right" /></div>}
                 <div className="shade" />
+                <div className="stubs right" />
               </div>
             </div>
           ))}
