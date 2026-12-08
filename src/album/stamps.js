@@ -13,7 +13,7 @@ const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'
 
 const DAYS = [
   ['A partridge in a pear tree', 'partridge', '#b3262d', 'solid', 'The first one. A fat little bird who refuses to leave the pear tree, no matter how hard it snows.'],
-  ['Two turtle doves', 'doves', '#2f5d8a', 'cream', 'Two doves sharing one branch. Send it to someone you would share a branch with.'],
+  ['Two turtle doves', 'doves', '#2f5d8a', 'cream', 'Two doves on one holly branch, sitting close against the snow. Send it to the person you would share a branch with.'],
   ['Three French hens', 'hen', '#c0582a', 'solid', 'Three hens in berets, very serious about croissants.'],
   ['Four calling birds', 'bird', '#1f6b55', 'cream', 'Calling birds are just blackbirds that phone home. Send it to someone you owe a call.'],
   ['Five gold rings', 'rings', '#a8781e', 'solid', 'The loudest line of the song, printed in the quietest gold.'],
@@ -53,6 +53,9 @@ const DOODLES = [
   ['Moon', 'moon', '#3d4d86', 'Drew a moon in your signature.', 'For the night owls writing cards after midnight.'],
 ]
 
+// Finished stamp art, by day. Drop a 4:5 image in public/art/stamps/ and list it here.
+const FACES = { 2: 'art/stamps/day-02.jpg' }
+
 const pad = (n) => String(n).padStart(4, '0')
 const date = (d) => new Date(2026, 11, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 const FROM = ['Asha', 'you', 'Leo', 'Mira', 'Sam', 'you', 'Noor', 'Kabir', 'Elle']
@@ -65,6 +68,8 @@ function make() {
     slots.push({
       id: `day-${n}`, set: 'Day stamps', name: line, short: `Day ${ROMAN[i]}`, value: ROMAN[i],
       motif, ink, style, note, art: n === 1 ? 'art/day-01.jpg' : null,
+      // finished stamp artwork (portrait 4:5, full bleed); the perforated paper edge is added in code
+      face: FACES[n] || null, artist: FACES[n] ? 'Mayank' : null,
       how: `Comes on every card sent on day ${n}, ${date(13 + n)}.`,
       hint: `Opens on ${date(13 + n)}.`,
       got: open ? { date: date(13 + n), serial: pad(37 + n * 113), of: 'day', from: FROM[i % FROM.length] } : null,

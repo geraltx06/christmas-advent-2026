@@ -189,6 +189,21 @@ function StampArt({ stamp, id }) {
   const name = stamp.label || (stamp.name.length <= 14 ? stamp.name : stamp.short)
   const title = name.toUpperCase()
   const arch = 'M22 98V52C22 32 38 24 60 24C82 24 98 32 98 52V98Z'
+  if (stamp.face) {
+    // a finished stamp: the artwork fills the window, with a printed denomination and imprint
+    return (
+      <svg viewBox={`0 0 ${W} ${H}`} className="stamp-svg" aria-hidden="true">
+        <path d={OUTLINE} fill={PAPER} />
+        <image href={stamp.face} x="9" y="9" width="102" height="132" preserveAspectRatio="xMidYMid slice" />
+        <rect x="9" y="9" width="102" height="132" fill="none" stroke="rgba(40,30,20,.25)" strokeWidth=".5" />
+        <g fill={CREAM} style={{ paintOrder: 'stroke' }} stroke="rgba(30,40,60,.25)" strokeWidth=".6">
+          <text x="15" y="134" fontFamily="Fraunces, Georgia, serif" fontWeight="600" fontSize="9">{stamp.value}</text>
+          <text x="105" y="133" textAnchor="end" fontFamily="'Instrument Sans', system-ui, sans-serif" fontWeight="600" fontSize="4.4" letterSpacing=".9">TWELVE DAYS POST</text>
+        </g>
+        {GRAIN && <image href={GRAIN} x="9" y="9" width="102" height="132" preserveAspectRatio="none" opacity=".35" style={{ mixBlendMode: 'multiply' }} />}
+      </svg>
+    )
+  }
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="stamp-svg" aria-hidden="true">
       <defs>

@@ -46,7 +46,7 @@ function Note({ slot, n }) {
       <h3>{shownName(slot)}</h3>
       {g ? <p className="hand">{slot.note}</p> : <p className="hand muted">Not in your book yet. {slot.hint}</p>}
       {g && slot.artist && (
-        <p className="artist"><span>Designed by</span> {slot.artist}<em>{slot.artistNote}</em></p>
+        <p className="artist"><span>Designed by</span> {slot.artist}{slot.artistNote && <em>{slot.artistNote}</em>}</p>
       )}
       <div className="fields">
         <div><span>COLLECTED</span><b>{g ? g.date : '—'}</b></div>
