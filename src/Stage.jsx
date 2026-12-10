@@ -24,7 +24,7 @@ function Rig({ ctrl }) {
   return null
 }
 
-export default function Stage({ ctrl, children, paused, ...cardProps }) {
+export default function Stage({ ctrl, children, paused, cardHidden = false, ...cardProps }) {
   const wrap = useRef()
   ctrl.setCursor = (c) => { if (wrap.current && !ctrl.drag) wrap.current.style.cursor = c || '' }
 
@@ -50,7 +50,7 @@ export default function Stage({ ctrl, children, paused, ...cardProps }) {
       window.removeEventListener('pointermove', move)
     }
     const down = (e) => {
-      if (e.button > 0 || ctrl.flight > 0.01 || ctrl.lifted) return
+      if (e.button > 0 || ctrl.flight > 0.01 || ctrl.lifted || ctrl.away) return
       const c = ctrl
       el.style.cursor = ''
       c.drag = true; c.lx = c.x0 = e.clientX; c.ly = c.y0 = e.clientY; c.lt = performance.now()
@@ -64,9 +64,15 @@ export default function Stage({ ctrl, children, paused, ...cardProps }) {
       ctrl.hx = ((e.clientX - r.left) / r.width) * 2 - 1
       ctrl.hy = ((e.clientY - r.top) / r.height) * 2 - 1
       // the paper mailbox lives in the DOM under the canvas, so hover is tested by position
-      if (ctrl.diorama) {
-        const over = !!ctrl.onMailbox && ctrl.diorama.hitMailbox(e.clientX - r.left, e.clientY - r.top)
-        if (over !== ctrl.overMailbox) { ctrl.overMailbox = over; ctrl.setCursor(over ? 'pointer' : null) }
+      const sc = ctrl.scene || ctrl.diorama
+      if (sc) {
+        const x = e.clientX - r.left, y = e.clientY - r.top
+        const over = !!ctrl.onMailbox && sc.hitMailbox(x, y)
+        const cottage = !over && !!ctrl.onCottage && !!sc.hitCottage?.(x, y)
+        if (over !== ctrl.overMailbox || cottage !== ctrl.overCottage) {
+          ctrl.overMailbox = over; ctrl.overCottage = cottage
+          ctrl.setCursor(over || cottage ? 'pointer' : null)
+        }
       }
     }
     const leave = () => { ctrl.hx = 0; ctrl.hy = 0 }
@@ -85,16 +91,19 @@ export default function Stage({ ctrl, children, paused, ...cardProps }) {
   }, [ctrl])
 
   const missed = (e) => {
-    const d = ctrl.diorama, r = wrap.current.getBoundingClientRect()
+    const d = ctrl.scene || ctrl.diorama, r = wrap.current.getBoundingClientRect()
     const tap = Math.hypot(e.clientX - (ctrl.x0 ?? e.clientX), e.clientY - (ctrl.y0 ?? e.clientY)) < 6
-    if (d && tap && ctrl.onMailbox && d.hitMailbox(e.clientX - r.left, e.clientY - r.top)) ctrl.onMailbox()
+    const x = e.clientX - r.left, y = e.clientY - r.top
+    if (d && tap && ctrl.onMailbox && d.hitMailbox(x, y)) ctrl.onMailbox()
     else if (ctrl.lifted) ctrl.setLifted(false)
+    else if (d && tap && ctrl.onCottage && d.hitCottage?.(x, y)) ctrl.onCottage()
   }
 
   return (
-    <div className="stage" ref={wrap}>
+    <div className={`stage ${cardHidden ? 'card-hidden' : ''}`} ref={wrap}>
       {PAPER && <Diorama ctrl={ctrl} />}
       <Canvas
+        className="card-canvas"
         frameloop={paused ? 'never' : 'always'}
         shadows={!PAPER}
         dpr={[1, 1.5]}

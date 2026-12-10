@@ -6,7 +6,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import StampArt from './StampArt'
 import Inspector from './Inspector'
-import { PAGES, PAGE_TITLES, SLOTS, collected, shownShort } from './stamps'
+import { PAGES, PAGE_TITLES, PER_PAGE, SLOTS, collected, shownShort } from './stamps'
 import { textures } from './textures'
 import './album.css'
 
@@ -245,7 +245,7 @@ export function warmAlbum() {
   for (const src of new Set(urls)) { const img = new Image(); img.src = src; img.decode().catch(() => {}) }
 }
 
-export default function StampBook({ open = true, onClose }) {
+export default function StampBook({ open = true, onClose, focus = null }) {
   const L = useLayout()
   const tex = useMemo(textures, [])
   const count = useMemo(collected, [])
@@ -378,17 +378,24 @@ export default function StampBook({ open = true, onClose }) {
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
-    // open the book shortly after it lands
-    const t = setTimeout(() => go(1), reduced ? 0 : 650)
+    // open the book shortly after it lands; asked for a stamp, turn to its page and hold it up
+    const at = focus ? SLOTS.findIndex((s) => s.id === focus) : -1
+    const page = at < 0 ? 0 : (at / PER_PAGE) | 0
+    const spread = at < 0 ? 1 : Math.floor((page + 1) / 2) + 1
+    const t = setTimeout(() => go(spread), reduced ? 0 : 650)
+    const t2 = at < 0 ? 0 : setTimeout(() => {
+      const el = book.current?.querySelector(`[data-slot="${focus}"]`)
+      if (el) openStampRef.current?.(focus, el)
+    }, reduced ? 50 : 650 + spread * 110 + 900)
     return () => {
-      cancelAnimationFrame(raf); clearTimeout(t); timers.current.forEach(clearTimeout)
+      cancelAnimationFrame(raf); clearTimeout(t); clearTimeout(t2); timers.current.forEach(clearTimeout)
       // put it away shut, so it is ready to land closed next time
       ang.current.fill(0); vel.current.fill(0); tgt.current.fill(0)
       drag.current = null; posRef.current = 0
       apply()
       setPos(0); setInspect(null); setLifting(null)
     }
-  }, [go, open])
+  }, [go, open, focus])
 
   // ---------- inspecting ----------
   const openStamp = useCallback((id, el) => {
@@ -401,6 +408,9 @@ export default function StampBook({ open = true, onClose }) {
       setTimeout(() => { setLifting(null); setInspect({ index, rect, id }) }, 230)
     } else setInspect({ index, rect, id })
   }, [])
+
+  const openStampRef = useRef()
+  openStampRef.current = openStamp
 
   const rectFor = (id) => {
     const el = book.current?.querySelector(`[data-slot="${id}"] .stamp, [data-slot="${id}"] .ghost`)

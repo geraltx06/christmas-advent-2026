@@ -9,6 +9,8 @@ export function createControls() {
     y: 2.4, vp: 0,               // drop-in intro
     held: true,                  // card waits above the stage until the curtain opens
     lifted: false,
+    away: false,                 // put down: the card drops out of view (you're looking around the post office)
+    scene: null,                 // the scene with the mailbox the card flies to (village or post office)
     flight: 0, flightTo: 0,      // 0 = in your hands, 1 = inside the mailbox
     door: 0, doorTo: 0, flag: 0, flagTo: 0,
     onLift: null,

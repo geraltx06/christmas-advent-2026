@@ -150,7 +150,7 @@ export default function Postcard({ card, day, ctrl, fontsReady, editing, caretOn
     } else if (performance.now() - c.lt > 60) { c.vy *= 0.8; c.vx *= 0.8 }
 
     if (!c.held) {
-      c.vp += ((0 - c.y) * 36 - c.vp * 8) * dt
+      c.vp += (((c.away ? -2.9 : 0) - c.y) * 36 - c.vp * 8) * dt
       c.y += c.vp * dt
     }
 

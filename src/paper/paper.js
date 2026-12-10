@@ -160,14 +160,16 @@ function grain() {
 // Cut-paper shadow, light from the upper left: a soft cast shadow down-right, a tight occlusion
 // halo where the piece touches the card behind, a crisp sliver for the card's own thickness, and
 // optionally shaded / lit rims on the face so big sheets read as card rather than flat colour.
-export function cut({ blur = 4, dist = 3, opacity = 0.4, rim = false } = {}) {
+// part: 'all', or a piece that can lift off the card is split in two: 'cast' (the shadow it throws on the
+// card behind, which stays put) and 'body' (the piece itself with its own thickness), drawn separately.
+export function cut({ blur = 4, dist = 3, opacity = 0.4, rim = false, part = 'all' } = {}) {
   blur = n1(blur); dist = n1(dist); opacity = Math.round(opacity * 100) / 100
-  const id = `cut-${blur}-${dist}-${opacity}-${rim ? 1 : 0}`.replace(/\./g, '_')
-  if (!made.has(id)) { made.add(id); defs.append(cutFilter(id, blur, dist, opacity, rim)) }
+  const id = `cut-${blur}-${dist}-${opacity}-${rim ? 1 : 0}${part === 'all' ? '' : '-' + part}`.replace(/\./g, '_')
+  if (!made.has(id)) { made.add(id); defs.append(cutFilter(id, blur, dist, opacity, rim, part)) }
   return `url(#${id})`
 }
 
-function cutFilter(id, blur, dist, opacity, rim) {
+function cutFilter(id, blur, dist, opacity, rim, part = 'all') {
   const f = h('filter', { id, x: '-25%', y: '-25%', width: '160%', height: '170%', 'color-interpolation-filters': 'sRGB' },
     h('feGaussianBlur', { in: 'SourceAlpha', stdDeviation: blur, result: 'b' }),
     h('feOffset', { in: 'b', dx: dist, dy: n1(dist * 1.3), result: 'bo' }),
@@ -180,8 +182,8 @@ function cutFilter(id, blur, dist, opacity, rim) {
     h('feFlood', { 'flood-color': SHADOW, 'flood-opacity': 0.55 }),
     h('feComposite', { in2: 't', operator: 'in', result: 'thick' }),
   )
-  const merge = ['cast', 'occl', 'thick', 'SourceGraphic']
-  if (rim) {
+  const merge = part === 'cast' ? ['cast', 'occl'] : part === 'body' ? ['thick', 'SourceGraphic'] : ['cast', 'occl', 'thick', 'SourceGraphic']
+  if (rim && part !== 'cast') {
     f.append(
       h('feGaussianBlur', { in: 'SourceAlpha', stdDeviation: 3, result: 'r' }),
       h('feOffset', { in: 'r', dx: -3, dy: -3, result: 'ru' }),
@@ -218,11 +220,28 @@ export function createPaperLayer({ id, parallax = 0, live = false }) {
   return { id, el, svg, canvas, parallax, offset: [0, 0], add(...kids) { svg.append(...kids.flat()); return this } }
 }
 
-// Paint an off-page layer SVG into its canvas once: the filters and grain are costly to draw, so the
-// browser should only ever move finished pixels. box = [x, y, w, h] of the SVG's user space to show.
-export async function rasterize(L, box, wpx, hpx, dpr) {
-  const svg = L.svg.cloneNode(true)
+// Fonts for lettering on painted pieces. An SVG drawn as an image can't see the page's fonts, so
+// any that a layer uses are embedded in it (see setPaperFonts).
+let fontCSS = '', fontsLoaded = Promise.resolve()
+export function setPaperFonts(css) { fontCSS = css }
+// fetch font files (urls) and embed them: [[family, weight, style, url]]
+export function loadPaperFonts(list) {
+  const asData = (url) => fetch(url).then((r) => r.blob()).then((b) => new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(b) }))
+  fontsLoaded = Promise.all(list.map(async ([family, weight, style, url]) =>
+    `@font-face{font-family:'${family}';font-weight:${weight};font-style:${style};src:url(${await asData(url)}) format('woff2')}`))
+    .then((faces) => { fontCSS = faces.join('') })
+    .catch(() => {})
+  return fontsLoaded
+}
+
+// Paint an SVG (its user-space box = [x, y, w, h]) into a new canvas of wpx x hpx css px at dpr.
+// prepare(clone) may rework the copy first (e.g. swap filters); the original is never touched.
+export async function paintSVG(src, box, wpx, hpx, dpr, prepare) {
+  if (src.querySelector('text')) await fontsLoaded
+  const svg = src.cloneNode(true)
+  prepare?.(svg) // first: it may add filters to the shared defs
   svg.prepend(defs.cloneNode(true))
+  if (fontCSS && svg.querySelector('text')) svg.prepend(h('style', {}, fontCSS))
   svg.setAttribute('viewBox', box.map(n1).join(' '))
   svg.setAttribute('preserveAspectRatio', 'none')
   svg.setAttribute('width', Math.round(wpx * dpr))
@@ -233,12 +252,19 @@ export async function rasterize(L, box, wpx, hpx, dpr) {
     img.src = url
     await img.decode()
     const c = document.createElement('canvas')
-    c.width = Math.round(wpx * dpr); c.height = Math.round(hpx * dpr)
+    c.width = Math.max(1, Math.round(wpx * dpr)); c.height = Math.max(1, Math.round(hpx * dpr))
     c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
-    // swap in one go so a resize never shows a half-drawn layer
-    L.canvas.width = c.width; L.canvas.height = c.height
-    L.canvas.getContext('2d').drawImage(c, 0, 0)
+    return c
   } finally {
     URL.revokeObjectURL(url)
   }
+}
+
+// Paint an off-page layer SVG into its canvas once: the filters and grain are costly to draw, so the
+// browser should only ever move finished pixels. box = [x, y, w, h] of the SVG's user space to show.
+export async function rasterize(L, box, wpx, hpx, dpr, prepare) {
+  const c = await paintSVG(L.svg, box, wpx, hpx, dpr, prepare)
+  // swap in one go so a resize never shows a half-drawn layer
+  L.canvas.width = c.width; L.canvas.height = c.height
+  L.canvas.getContext('2d').drawImage(c, 0, 0)
 }
