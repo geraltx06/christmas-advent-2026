@@ -162,14 +162,15 @@ function grain() {
 // optionally shaded / lit rims on the face so big sheets read as card rather than flat colour.
 // part: 'all', or a piece that can lift off the card is split in two: 'cast' (the shadow it throws on the
 // card behind, which stays put) and 'body' (the piece itself with its own thickness), drawn separately.
-export function cut({ blur = 4, dist = 3, opacity = 0.4, rim = false, part = 'all' } = {}) {
-  blur = n1(blur); dist = n1(dist); opacity = Math.round(opacity * 100) / 100
-  const id = `cut-${blur}-${dist}-${opacity}-${rim ? 1 : 0}${part === 'all' ? '' : '-' + part}`.replace(/\./g, '_')
-  if (!made.has(id)) { made.add(id); defs.append(cutFilter(id, blur, dist, opacity, rim, part)) }
+// edge: how strongly the card's cut edge catches the light along its upper-left side (0 = not at all).
+export function cut({ blur = 4, dist = 3, opacity = 0.4, rim = false, edge = 0, part = 'all' } = {}) {
+  blur = n1(blur); dist = n1(dist); opacity = Math.round(opacity * 100) / 100; edge = part === 'cast' ? 0 : Math.round(edge * 100) / 100
+  const id = `cut-${blur}-${dist}-${opacity}-${rim ? 1 : 0}${edge ? '-e' + edge : ''}${part === 'all' ? '' : '-' + part}`.replace(/\./g, '_')
+  if (!made.has(id)) { made.add(id); defs.append(cutFilter(id, blur, dist, opacity, rim, part, edge)) }
   return `url(#${id})`
 }
 
-function cutFilter(id, blur, dist, opacity, rim, part = 'all') {
+function cutFilter(id, blur, dist, opacity, rim, part = 'all', edge = 0) {
   const f = h('filter', { id, x: '-25%', y: '-25%', width: '160%', height: '170%', 'color-interpolation-filters': 'sRGB' },
     h('feGaussianBlur', { in: 'SourceAlpha', stdDeviation: blur, result: 'b' }),
     h('feOffset', { in: 'b', dx: dist, dy: n1(dist * 1.3), result: 'bo' }),
@@ -196,6 +197,16 @@ function cutFilter(id, blur, dist, opacity, rim, part = 'all') {
       h('feComposite', { in2: 'ld', operator: 'in', result: 'rimLit' }),
     )
     merge.push('rimDark', 'rimLit')
+  }
+  if (edge) {
+    // a hairline of the card's pale core showing along the cut, where the light comes from
+    f.append(
+      h('feOffset', { in: 'SourceAlpha', dx: 1.1, dy: 1.1, result: 'eo' }),
+      h('feComposite', { in: 'SourceAlpha', in2: 'eo', operator: 'out', result: 'eb' }),
+      h('feFlood', { 'flood-color': '#fff3da', 'flood-opacity': edge }),
+      h('feComposite', { in2: 'eb', operator: 'in', result: 'edgeLit' }),
+    )
+    merge.push('edgeLit')
   }
   f.append(h('feMerge', {}, merge.map((m) => h('feMergeNode', { in: m }))))
   return f

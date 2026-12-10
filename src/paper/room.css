@@ -9,9 +9,6 @@
 .room-sheet > canvas { position: absolute; inset: 0; width: 100%; height: 100% }
 .room-live { position: absolute; inset: 0; pointer-events: none }
 .room-live > div { position: absolute }
-/* warm, dark corners */
-.room::after { content: ''; position: absolute; inset: 0; pointer-events: none;
-  background: radial-gradient(ellipse 70% 72% at 50% 46%, transparent 52%, rgba(24, 12, 6, .5) 100%) }
 
 .room-area, .room-sprite { position: absolute; padding: 0; margin: 0; border: 0; background: none; pointer-events: auto; cursor: pointer;
   -webkit-tap-highlight-color: transparent; touch-action: none }
@@ -37,9 +34,9 @@
 @keyframes sign-swing { 0% { transform: rotate(0) } 25% { transform: rotate(4deg) } 55% { transform: rotate(-3deg) } 80% { transform: rotate(1.4deg) } 100% { transform: rotate(0) } }
 @keyframes gulp { 0% { transform: scale(1) } 30% { transform: scale(1.035, .97) } 60% { transform: scale(.985, 1.02) } 100% { transform: scale(1) } }
 
-/* the light that gathers on a department you point at */
+/* a department you point at warms up a little, as if a lamp were turned towards it */
 .area-glow { opacity: 0; transition: opacity .5s ease; border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(255, 216, 150, .34), rgba(255, 190, 110, .12) 55%, transparent) }
+  background: radial-gradient(closest-side, rgba(255, 220, 160, .2), rgba(255, 200, 130, .07) 60%, transparent) }
 .room[data-hot="gallery"] [data-for="gallery"], .room[data-focus="gallery"] [data-for="gallery"],
 .room[data-hot="registry"] [data-for="registry"], .room[data-focus="registry"] [data-for="registry"],
 .room[data-hot="incoming"] [data-for="incoming"], .room[data-focus="incoming"] [data-for="incoming"],
@@ -56,7 +53,7 @@
 @keyframes snowfall-far { to { transform: translate3d(-14px, 160px, 0) } }
 
 /* candle, lanterns, fairy lights */
-.flame, .lantern-glow { border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 214, 130, .5), rgba(255, 180, 90, .14) 55%, transparent);
+.flame, .lantern-glow { border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 214, 130, .42), rgba(255, 180, 90, .1) 55%, transparent);
   animation: flicker 2.8s ease-in-out infinite alternate; will-change: opacity, transform }
 .lantern-glow { animation-duration: 4.2s }
 @keyframes flicker { 0% { opacity: .65; transform: scale(1) } 22% { opacity: .95 } 41% { opacity: .72; transform: scale(1.05) } 63% { opacity: 1 } 100% { opacity: .8; transform: scale(.98) } }
@@ -72,9 +69,6 @@
   animation: steam 3.6s ease-out infinite }
 .steam::after { left: 48%; animation-delay: 1.8s }
 @keyframes steam { 0% { opacity: 0; transform: translateY(20%) scaleY(.6) } 30% { opacity: .5 } 100% { opacity: 0; transform: translateY(-40%) scaleY(1.1) } }
-
-/* glass over the stamp registry: two faint streaks of reflected lamplight, above the stamps */
-.glass { background: linear-gradient(118deg, transparent 18%, rgba(255, 244, 222, .09) 24%, transparent 31%, transparent 60%, rgba(255, 244, 222, .06) 64%, transparent 69%) }
 
 /* a name tag on post waiting in a pigeonhole */
 .mail-tag { position: absolute; left: 50%; bottom: 6%; transform: translateX(-50%) rotate(-4deg); pointer-events: none; white-space: nowrap;

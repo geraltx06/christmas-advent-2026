@@ -180,7 +180,7 @@ export function createDiorama(root, { parallax = true } = {}) {
     cur[0] += (target[0] - cur[0]) * 0.07; cur[1] += (target[1] - cur[1]) * 0.07
     let busy = Math.abs(target[0] - cur[0]) + Math.abs(target[1] - cur[1]) > 0.0005
     if (pushTween) {
-      const k = Math.min(1, (now - pushTween.t0) / pushTween.ms)
+      const k = Math.max(0, Math.min(1, (performance.now() - pushTween.t0) / pushTween.ms))
       push = pushTween.from + (pushTween.to - pushTween.from) * pushTween.ease(k)
       if (k >= 1) { const done = pushTween.done; pushTween = null; done() } else busy = true
     }

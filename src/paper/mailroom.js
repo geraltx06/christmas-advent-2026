@@ -21,6 +21,8 @@ const pct = (v, a, b) => `${(((v - a) / (b - a)) * 100).toFixed(3)}%`
 // depth of each department's sheet, and where things stand
 const FLOOR = (D) => 450 + 170 / D // the floor line under a flat at depth D
 const LANTERNS = [688, 912] // hanging in front of the window's arch, clear of the signs from every department
+const ROWS = [0.985, 0.9, 0.82, 0.74, 0.66, 0.58, 0.515, 0.44, 0.37] // the floor's ground rows, back to front
+const RUG = { X0: 560, X1: 1040, y0: FLOOR(0.78), y1: FLOOR(0.46) } // the rug under the desk, on the floor
 export const AREAS = {
   gallery: { label: 'Postcard Gallery', at: [285, 470], D: 0.72, size: [270, 420] },
   registry: { label: 'Royal Stamp Registry', at: [505, 390], D: 0.96, size: [300, 480], stand: 0 },
@@ -73,33 +75,35 @@ export function createMailroom(root, { onAction } = {}) {
     for (const k of ['near', 'far']) addLive(out, `snow snow-${k}`, 560, 110, 480, 520)
   }
 
-  // ---------- back wall, window, sill ----------
-  const wall = room.flat('wall', 1, [318, 138, 1282, 632])
+  // ---------- the stage: back wall, then wings, ground rows and borders stepping towards you ----------
+  // Built like a toy theatre: every wall, floor and ceiling piece is a flat sheet of card standing at
+  // its own depth, so the room reads as layers of paper rather than a box drawn in perspective.
+  const wall = room.flat('wall', 1, [140, 86, 1470, 716])
   const wg = M.createWindowGarland({ seed: 14 }), sill = M.createSillThings({ seed: 15 })
-  wall.add(M.createBackWall({}), wg.g, sill.g,
-    M.glow(800, 380, 380, 0.16, 'glow-window'), M.glow(505, 600, 260, 0.18), M.glow(1110, 600, 260, 0.16))
-  addLive(wall, 'flame', sill.flame[0] - 30, sill.flame[1] - 30, 60, 60)
+  wall.add(M.createBackWall({}), wg.g, sill.g)
+  addLive(wall, 'flame', sill.flame[0] - 22, sill.flame[1] - 24, 44, 44)
   wg.lights.forEach(([x, y], i) => i % 2 === 0 && addLive(wall, `twinkle t${i % 5}`, x - 9, y - 9, 18, 18))
 
-  // ---------- floor, ceiling, side walls ----------
-  const deep = 1120 // (1 - 0.3) * 1600: the room's depth in the same units as its width
-  const floor = room.plane('floor', 956, deep, [[322, 620, 1], [1278, 620, 1], [1278, 620, 0.3], [322, 620, 0.3]], { q: 1.15 })
-  floor.add(M.createFloor({ len: 956, deep, rug: [238, 350, 718, 860],
-    pools: [[478, 40, 230, 0.22, 'glow-window', 90], [183, 330, 160, 0.3, null, 120], [798, 330, 160, 0.28, null, 120], [478, 700, 260, 0.2, null, 200]] }))
-  const ceil = room.plane('ceiling', 956, deep, [[322, 150, 1], [1278, 150, 1], [1278, 150, 0.3], [322, 150, 0.3]], { q: 0.7 })
-  ceil.add(M.createCeiling({ len: 956, deep, beams: [158, 478, 798] }))
-  const lw = room.plane('wall-left', deep, 470, [[330, 150, 0.3], [330, 150, 1], [330, 620, 1], [330, 620, 0.3]], { q: 0.9 })
-  lw.add(M.createSideWall({ len: deep, seed: 22, things: [
-    M.frame(770, 84, 84, 110, M.scenes.portrait()), M.frame(900, 104, 96, 74, M.scenes.snowyHill()), M.sconce(1050, 150, 1.4),
-    M.glow(1074, 104, 120, 0.5), h('rect', { x: 0, y: 0, width: 700, height: 470, fill: C.ink, opacity: 0.25 }),
-  ] }))
-  const rw = room.plane('wall-right', deep, 470, [[1270, 150, 1], [1270, 150, 0.3], [1270, 620, 0.3], [1270, 620, 1]], { q: 0.9 })
-  rw.add(M.createSideWall({ len: deep, seed: 23, things: [
-    M.createDoor({ x: 56, y: 180, w: 150, hh: 290 }), M.sconce(262, 150, 1.4), M.glow(286, 104, 120, 0.5),
-    M.frame(340, 90, 86, 104, M.scenes.pillarBox()), h('rect', { x: 500, y: 0, width: 620, height: 470, fill: C.ink, opacity: 0.25 }),
-  ] }))
-  const door = room.area(rw, 'door', [40, 166, 222, 470], { label: 'Go back outside' })
-  addLive(rw, 'area-glow', 0, 120, 260, 360).dataset.for = 'door'
+  // how far left and right a sheet at depth D can come into view, over every place the camera goes
+  // (worked out for phone, tablet and desktop screens: rest, panning, each department, the desk, the door)
+  const left = (D) => 10 - 230 / D, rightEdge = (D) => 1575 + 210 / D
+  const ground = (D) => {
+    const i = ROWS.indexOf(D), next = ROWS[i + 1], nextTop = next ? FLOOR(next) : 1100
+    const bottom = next ? nextTop + 110 : 1140, top = FLOOR(D), x0 = left(D), x1 = rightEdge(D)
+    const rug = RUG.y0 < nextTop && RUG.y1 > top ? { ...RUG, back: RUG.y0 >= top, front: RUG.y1 <= nextTop } : null
+    room.flat(`floor-${D}`, D, [x0, top - 14, x1, bottom], { q: 0.85 }).add(M.createFloorRow({ D, x0, x1, bottom, seed: 50 + i, rug }))
+  }
+  const border = (D, bottom, seed) => {
+    const x0 = left(D), x1 = rightEdge(D)
+    room.flat(`border-${D}`, D, [x0, -70, x1, bottom + 44], { q: 0.85 }).add(M.createBorder({ bottom, x0, x1, top: -70, seed }))
+  }
+  const wing = (side, D, edge, seed, things, top) => {
+    const l = side === 'left', span = l ? edge - left(D) + 10 : rightEdge(D) - edge + 10
+    const L = room.flat(`wing-${side}-${D}`, D, l ? [edge - span, top - 20, edge + 52, FLOOR(D) + 60] : [edge - 14, top - 20, edge + span, FLOOR(D) + 60], { q: 0.9 })
+    L.add(M.createWing({ side, edge, D, span, top, seed, things }))
+    return L
+  }
+  ground(0.985)
 
   // ---------- registry and pigeonholes against the back wall ----------
   const cab = room.flat('cabinets', 0.96, [334, 128, 1290, 640])
@@ -118,8 +122,6 @@ export function createMailroom(root, { onAction } = {}) {
     // the bell's bracket
     cab.add(h('path', { d: `M1250 200C1268 200 1274 192 1272 182M1272 182c-2 -6 -10 -4 -8 2`, fill: 'none', stroke: '#2a2018', 'stroke-width': 2.6 }))
   }
-  cab.add(M.glow(505, 390, 200, 0.22), M.glow(1108, 330, 190, 0.18))
-  addLive(cab, 'glass', reg.case[0], reg.case[1], reg.case[2] - reg.case[0], reg.case[3] - reg.case[1])
   room.area(cab, 'registry', [358, 140, 652, fl], { label: AREAS.registry.label })
   room.area(cab, 'incoming', [958, 160, 1262, fl], { label: AREAS.incoming.label })
   addLive(cab, 'area-glow', 330, 120, 350, 520).dataset.for = 'registry'
@@ -145,16 +147,30 @@ export function createMailroom(root, { onAction } = {}) {
     return sp
   })
 
+  // ---------- the side walls (wings) and the ceiling (borders), stepping forward in pairs ----------
+  border(0.95, 134, 42)
+  ground(0.9)
+  wing('left', 0.9, 322, 22, [M.frame(208, 160, 48, 62, M.scenes.portrait()), M.sconce(262, 270, 1)], 60)
+  const right = wing('right', 0.9, 1292, 23, [M.createDoor({ x: 1326, y: FLOOR(0.9) - 300, w: 100, hh: 300 }), M.frame(1344, 178, 62, 74, M.scenes.pillarBox())], 60)
+  const door = room.area(right, 'door', [1300, FLOOR(0.9) - 332, 1446, FLOOR(0.9)], { label: 'Go back outside' })
+  addLive(right, 'area-glow', 1290, FLOOR(0.9) - 360, 170, 380).dataset.for = 'door'
+  border(0.85, 110, 43)
+  ground(0.82)
+  wing('left', 0.76, 200, 24, [M.frame(118, 176, 54, 42, M.scenes.snowyHill())], 30)
+  wing('right', 0.76, 1450, 25, [M.frame(1490, 196, 58, 48, M.scenes.stampSheet())], 30)
+  border(0.75, 84, 44)
+  ground(0.74)
+
   // ---------- postcard stand ----------
   const gal = room.flat('gallery', 0.72, [140, 250, 440, 700])
   const stand = M.createPostcardStand({ x0: 160, x1: 412, top: 290, floor: FLOOR(0.72) })
-  gal.add(stand.g, M.glow(286, 470, 200, 0.2))
+  gal.add(stand.g)
   room.area(gal, 'gallery', [158, 278, 414, FLOOR(0.72)], { label: AREAS.gallery.label })
   addLive(gal, 'area-glow', 130, 270, 310, 430).dataset.for = 'gallery'
   const cardSprites = stand.slots.map((s, i) => {
     const rnd = seeded(400 + i), day = DAYS[i]
     const g = h('g', { transform: `translate(${n1(s.x + (rnd() - 0.5) * 4)} ${n1(s.y)}) rotate(${n1((rnd() - 0.5) * 7)})` })
-    const sp = room.sprite(gal, `card:${day.n}`, g, { shadow: T.mid, area: 'gallery', label: `Day ${day.n} postcard: ${day.line}`, pad: 10 })
+    const sp = room.sprite(gal, `card:${day.n}`, g, { shadow: T.big, area: 'gallery', label: `Day ${day.n} postcard: ${day.line}`, pad: 10 })
     sp.day = day
     return sp
   })
@@ -168,15 +184,16 @@ export function createMailroom(root, { onAction } = {}) {
     }
     gal.add(env)
     // little labels on the ledge lips
-    stand.ledges.forEach((y, r) => gal.add(h('g', { filter: cut(T.thin) }, h('rect', { x: 268, y: n1(y + 1), width: 36, height: 9, fill: M.PAPER }),
-      M.text(286, y + 8, `Days ${r * 3 + 1}–${r * 3 + 3}`, { size: 5.6, fill: M.WOOD.deep, italic: true }))))
+    stand.ledges.forEach((y, r) => gal.add(M.cardR(268, y + 1, 36, 9, M.PAPER, T.thin, rnd, { amp: 0.3, grain: 0.4 }),
+      M.text(286, y + 8, `Days ${r * 3 + 1}–${r * 3 + 3}`, { size: 5.6, fill: M.WOOD.deep, italic: true })))
   }
+  ground(0.66)
 
   // ---------- post box ----------
   const pb = room.flat('postbox', 0.62, [1110, 470, 1270, 736])
   const box = M.createPostBox({ x: 1188, floor: FLOOR(0.62), hh: 214, r: 42 })
   const postbox = room.sprite(pb, 'postbox', box.g, { shadow: T.big, area: 'incoming', label: 'The post box', hover: 'nudge', pad: 16 })
-  pb.add(M.glow(1188, 600, 120, 0.12))
+  ground(0.58)
 
   // ---------- browsing counter ----------
   const cnt = room.flat('counter', 0.56, [136, 560, 488, 772])
@@ -192,11 +209,11 @@ export function createMailroom(root, { onAction } = {}) {
     hang.add(ga.g)
     hangLights.push(...ga.lights)
     for (const [x, y] of tops.slice(1, -1)) hang.add(M.bow(x, y - 4, 18))
-    for (const x of LANTERNS) hang.add(h('g', { filter: cut(T.big), transform: `translate(${x} 196)` }, M.hangingLantern(170)), M.glow(x, 190, 150, 0.55))
+    for (const x of LANTERNS) hang.add(h('g', { filter: cut(T.big), transform: `translate(${x} 196)` }, M.hangingLantern(170)))
   }
   const dispatchSign = room.sprite(hang, 'sign:dispatch', h('g', { transform: 'translate(800 150)' }, M.hangingSign(150, 'Dispatch', { color: M.POSTRED, len: 120 })),
     { shadow: T.big, area: 'dispatch', hover: 'swing', role: 'img', pad: 10 })
-  for (const x of LANTERNS) addLive(hang, 'lantern-glow', x - 70, 122, 140, 140)
+  for (const x of LANTERNS) addLive(hang, 'lantern-glow', x - 44, 148, 88, 88)
   hangLights.forEach(([x, y], i) => i % 3 === 0 && addLive(hang, `twinkle t${i % 5}`, x - 11, y - 11, 22, 22))
 
   // ---------- parcels and a mail sack ----------
@@ -210,14 +227,14 @@ export function createMailroom(root, { onAction } = {}) {
       h('g', { transform: `translate(1345 ${y})` }, M.mailSack({ rnd }))))
   }
   room.area(par, 'incoming', [1210, 620, 1390, FLOOR(0.54)], { label: AREAS.incoming.label })
+  ground(0.515)
 
   // ---------- the tree in the corner ----------
   const tr = room.flat('tree', 0.5, [1290, 330, 1600, 800])
   {
     const y = FLOOR(0.5) - 18
     tr.add(O.createChristmasTree({ x: 1450, y, height: 380, width: 230, seed: 12, depth: 'deco' }),
-      h('g', { filter: cut(T.big) }, h('path', { d: `M1418 ${y - 4}L1482 ${y - 4}L1476 ${y + 20}L1424 ${y + 20}Z`, fill: '#8a2430' }),
-        h('rect', { x: 1414, y: y - 8, width: 72, height: 7, fill: M.BRASS })),
+      M.tub(1450, y),
       O.createGift({ x: 1376, y: y + 20, width: 40, height: 30, color: M.BERRY, ribbon: M.BRASS, seed: 1, depth: 'deco' }),
       O.createGift({ x: 1520, y: y + 20, width: 34, height: 40, color: '#efe2c4', ribbon: '#a8323d', seed: 2, depth: 'deco' }),
       O.createGift({ x: 1412, y: y + 22, width: 26, height: 18, color: C.forest, ribbon: M.BRASS, seed: 3, depth: 'deco' }))
@@ -227,6 +244,7 @@ export function createMailroom(root, { onAction } = {}) {
       addLive(tr, `twinkle t${i % 5}`, 1450 + (rnd() * 2 - 1) * hw - 12, hy - 12, 24, 24)
     }
   }
+  ground(0.44)
 
   // ---------- the dispatch desk ----------
   const desk = room.flat('desk', 0.42, [436, 420, 1166, 905])
@@ -236,7 +254,7 @@ export function createMailroom(root, { onAction } = {}) {
   addLive(desk, 'area-glow', 470, 520, 660, 340).dataset.for = 'dispatch'
   {
     const rnd = seeded(151), y = deskTop - 6
-    desk.add(dk.g, M.glow(690, 600, 230, 0.5), M.glow(700, 644, 150, 0.5, 'glow-warm', 20))
+    desk.add(dk.g)
     const put = (x, yy, g, sh = T.mid) => desk.add(h('g', { filter: cut(sh), transform: `translate(${n1(x)} ${n1(yy)})` }, g))
     put(616, y, M.dateStamp()); put(626, y + 5, M.inkPad(), T.small)
     put(692, y + 2, M.lamp(0, 0), T.big)
@@ -258,6 +276,7 @@ export function createMailroom(root, { onAction } = {}) {
     h('path', { d: 'M-24 -6L10 -6M-26 -2L4 -2', stroke: '#6a5a3a', 'stroke-width': 0.8, opacity: 0.5 })),
   { shadow: T.small, area: 'dispatch', label: 'Write a postcard', pad: 12 })
   addLive(desk, 'steam', 1030, 560, 40, 70)
+  ground(0.37)
 
   // ---------- art that has to be fetched or rendered first ----------
   const art = (async () => {

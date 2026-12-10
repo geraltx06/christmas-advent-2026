@@ -9,6 +9,7 @@ import { h, n1, paintSVG, cut, VIEW } from './paper'
 const R = [VIEW.w / 2, VIEW.h / 2] // the design point at the centre of the screen at rest
 const MAX_DOLLY = 0.22 // how far the camera may walk in, in units of the back wall's depth
 const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
+const TIMES = typeof location !== 'undefined' && /[?&]painttime/.test(location.search) // log how long each sheet takes to paint
 const fine = typeof matchMedia !== 'undefined' && matchMedia('(hover: hover) and (pointer: fine)').matches
 
 export const ease = {
@@ -68,7 +69,7 @@ export function createRoom(root, { dprCap = 1.5, half = VIEW.w / 2, wallNear = 0
     raf = 0
     let moving = false
     if (tween) {
-      const k = Math.min(1, (now - tween.t0) / tween.ms), e = tween.ease(k)
+      const k = Math.max(0, Math.min(1, (performance.now() - tween.t0) / tween.ms)), e = tween.ease(k)
       for (const key in tween.to) cam[key] = tween.from[key] + (tween.to[key] - tween.from[key]) * e
       if (k >= 1) { const done = tween.done; tween = null; done() } else moving = true
     } else if (spring) {
@@ -117,10 +118,11 @@ export function createRoom(root, { dprCap = 1.5, half = VIEW.w / 2, wallNear = 0
   const plane = (id, w, hh, corners, { q = 1 } = {}) => sheet({ kind: 'plane', id, w, hh, corners, q, box: [0, 0, w, hh] })
 
   // a piece that lifts: painted on its own, its shadow left on the sheet. depth = its cut() shadow.
+  // One that starts hidden carries its shadow with it instead, so an empty place shows no shadow.
   function sprite(L, id, g, { shadow, area, label, pad = 14, hover = 'lift', role = 'button', hidden = false } = {}) {
     const wrap = h('g', { 'data-sprite': id, filter: cut(shadow) }, g)
     L.add(wrap)
-    const sp = { id, L, g: wrap, shadow, area, label, pad, hover, role, hidden }
+    const sp = { id, L, g: wrap, shadow, area, label, pad: hidden ? pad + shadow.blur * 2 + shadow.dist * 1.3 : pad, hover, role, hidden, own: hidden }
     sprites.set(id, sp)
     return sp
   }
@@ -194,7 +196,9 @@ export function createRoom(root, { dprCap = 1.5, half = VIEW.w / 2, wallNear = 0
   }
 
   const paint = async () => {
+    const tb = performance.now()
     build()
+    if (TIMES) console.log(`[paint] build ${Math.round(performance.now() - tb)}ms`)
     const mine = ++paintJob, dpr = Math.min(devicePixelRatio || 1, dprCap)
     layout()
     kick()
@@ -202,14 +206,21 @@ export function createRoom(root, { dprCap = 1.5, half = VIEW.w / 2, wallNear = 0
       if (mine !== paintJob) return
       const box = L.kind === 'flat' ? [L.box[0], L.box[1], L.box[2] - L.box[0], L.box[3] - L.box[1]] : [0, 0, L.w, L.hh]
       // sprites leave only their shadow behind on the sheet
+      const t0 = performance.now()
       const c = await paintSVG(L.svg, box, L.cw, L.ch, dpr * L.q, (svg) => {
-        for (const g of svg.querySelectorAll('[data-sprite]')) g.setAttribute('filter', cut({ ...sprites.get(g.dataset.sprite).shadow, part: 'cast' }))
+        for (const g of svg.querySelectorAll('[data-sprite]')) {
+          const sp = sprites.get(g.dataset.sprite)
+          if (sp.own) g.remove(); else g.setAttribute('filter', cut({ ...sp.shadow, part: 'cast' }))
+        }
       })
       if (mine !== paintJob) return
+      if (TIMES) console.log(`[paint] ${L.id} ${Math.round(performance.now() - t0)}ms ${((c.width * c.height) / 1e6).toFixed(2)}Mpx`)
       L.canvas.width = c.width; L.canvas.height = c.height
       L.canvas.getContext('2d').drawImage(c, 0, 0)
     }
+    const t1 = performance.now()
     await paintSprites(mine, dpr)
+    if (TIMES) console.log(`[paint] sprites ${Math.round(performance.now() - t1)}ms`)
     if (mine === paintJob) painted()
   }
   // every sprite in one atlas, each in its own cell, so one image decode paints them all
@@ -225,7 +236,7 @@ export function createRoom(root, { dprCap = 1.5, half = VIEW.w / 2, wallNear = 0
       if (x + w > maxW) { x = 0; y += row + 2; row = 0 }
       sp.cell = [x, y]
       const g = sp.g.cloneNode(true)
-      g.setAttribute('filter', cut({ ...sp.shadow, part: 'body' }))
+      g.setAttribute('filter', cut({ ...sp.shadow, part: sp.own ? 'all' : 'body' }))
       atlas.append(h('g', { transform: `translate(${n1(x - sp.b[0])} ${n1(y - sp.b[1])})` }, g))
       x += w + 2; row = Math.max(row, hh)
     }
