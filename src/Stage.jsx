@@ -25,7 +25,9 @@ function Rig({ ctrl }) {
       if (aspect < 1) { cx = 0.4; cy = 0.02; hw = 0.43; hh = 0.5 } else { cx = 0.14; hw = 1.0; hh = 0.58 }
     }
     if (ctrl.zoom > 1.1) cy = -0.2 // receiving: the card sits higher, clear of the note below it
-    const z = Math.max(hh / TAN, hw / (TAN * aspect)) * ctrl.zoom
+    // breathing room around the card (1 = card fills the frame); the upright-phone writing view keeps its close-up
+    const room = ctrl.editing && aspect < 1 ? 1 : 1.45
+    const z = Math.max(hh / TAN, hw / (TAN * aspect)) * ctrl.zoom * room
     const k = Math.min(1, dt * 5)
     aim.set(cx, cy, 0)
     look.lerp(aim, k)
