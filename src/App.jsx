@@ -3,17 +3,21 @@ import Stage from './Stage'
 import { PAPER } from './lib/scene'
 import StampBook, { warmAlbum } from './album/StampBook'
 import { createControls } from './lib/controls'
-import { DAYS, isOpen } from './lib/days'
+import { DAYS } from './lib/days'
 import { encodeCard, decodeCard } from './lib/share'
 import { inbox as readInbox, file as fileMail } from './lib/inbox'
 import { collected } from './album/stamps'
 import { AREAS } from './paper/mailroom'
+import { DEFAULT_STAMPS, messageFits } from './lib/card'
 
-const BLANK = { d: 1, t: '', f: '', m: '', k: 'movie', ti: '', b: '', n: '' }
-const LIMIT = { t: 24, f: 24, m: 220, ti: 40, b: 30, n: 40 }
+// t: for, m: message, f: sent by, s: stamps in the three slots ('0' = empty, 'c' = the cat).
+// k/ti/b/n are the old polaroid's film or song pick, kept in links but not on the new card.
+const startDay = () => Math.min(12, Math.max(1, Number(new URLSearchParams(location.search).get('day')) || 1))
+const BLANK = { d: 1, t: '', f: '', m: '', s: DEFAULT_STAMPS, k: 'movie', ti: '', b: '', n: '' }
+// the message limit is from the design ("around 100 characters"); the lines fit about twice that
+const LIMIT = { t: 24, f: 24, m: 100 }
 // Tab walks the card like you would with a pen
-const ORDER = ['m', 't', 'f', 'ti', 'b', 'n']
-const ON_POLAROID = new Set(['ti', 'b', 'n'])
+const ORDER = ['t', 'm', 'f']
 const coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const easeIn = (t) => t * t * t, easeOut = (t) => 1 - (1 - t) ** 3
@@ -27,13 +31,11 @@ const DEPT = {
 
 export default function App() {
   const ctrl = useMemo(createControls, [])
-  const [card, setCard] = useState(BLANK)
+  const [card, setCard] = useState(() => ({ ...BLANK, d: startDay() }))
   const [mode, setMode] = useState('compose')
   const [fontsReady, setFontsReady] = useState(false)
   const [staged, setStaged] = useState(false)
-  const [lifted, setLifted] = useState(false)
   const [editing, setEditing] = useState(null)
-  const [caretOn, setCaretOn] = useState(true)
   const [posted, setPosted] = useState(null) // { code, link }
   const [copied, setCopied] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -54,7 +56,6 @@ export default function App() {
   const field = useRef()
   const timers = useRef([])
   const editingRef = useRef(null)
-  ctrl.onLift = (v) => { setLifted(v); if (!v && ON_POLAROID.has(editingRef.current)) field.current?.blur() }
   if (typeof window !== 'undefined') window.__postcard = ctrl
 
   const later = (ms, fn) => timers.current.push(setTimeout(fn, ms))
@@ -63,19 +64,11 @@ export default function App() {
 
   useEffect(() => {
     const load = Promise.all([
-      document.fonts.load('700 60px Caveat'), document.fonts.load('500 60px Caveat'),
+      document.fonts.load('400 55px "Coming Soon"'), document.fonts.load('400 55px "Courier Prime"'),
       document.fonts.load('600 60px Fraunces'), document.fonts.load('italic 400 30px Fraunces'),
     ])
     Promise.race([load, new Promise((r) => setTimeout(r, 2500))]).then(() => setFontsReady(true))
   }, [])
-
-  // blinking caret while writing
-  useEffect(() => {
-    if (!editing) return
-    setCaretOn(true)
-    const id = setInterval(() => setCaretOn((v) => !v), 530)
-    return () => clearInterval(id)
-  }, [editing, card])
 
   // ---------- writing on the card ----------
   const startEditing = (key) => {
@@ -88,8 +81,7 @@ export default function App() {
     editingRef.current = key
     ctrl.editing = key
     setEditing(key)
-    if (ON_POLAROID.has(key)) ctrl.setLifted(true)
-    else { ctrl.show('writing'); ctrl.zoom = coarse ? 1 : 0.9 }
+    ctrl.show('writing')
   }
   const onType = (e) => {
     const key = editingRef.current
@@ -97,6 +89,8 @@ export default function App() {
     let v = e.target.value
     if (key !== 'm') v = v.replace(/\n/g, '')
     v = v.slice(0, LIMIT[key])
+    // the note has to fit its lines on the card; anything past the last line is refused
+    if (key === 'm' && !messageFits(v)) { e.target.value = card.m; return }
     setCard((c) => ({ ...c, [key]: v }))
   }
   const onKey = (e) => {
@@ -104,7 +98,6 @@ export default function App() {
     if (e.key === 'Tab') {
       e.preventDefault()
       const next = ORDER[(ORDER.indexOf(editingRef.current) + (e.shiftKey ? ORDER.length - 1 : 1)) % ORDER.length]
-      if (!ON_POLAROID.has(next)) ctrl.setLifted(false)
       startEditing(next)
     }
   }
@@ -113,15 +106,15 @@ export default function App() {
     editingRef.current = null
     ctrl.editing = null
     setEditing(null)
-    ctrl.zoom = 1
   }
-  const nextDay = () => {
-    const open = DAYS.filter(isOpen)
-    const i = open.findIndex((d) => d.n === card.d)
-    const d = open[(i + 1) % open.length]
-    setCard((c) => ({ ...c, d: d.n }))
-  }
-  const toggleKind = () => setCard((c) => ({ ...c, k: c.k === 'song' ? 'movie' : 'song' }))
+  // stamps: tap the empty corner to stick one on (up to three), tap a stamp to peel it off.
+  // A card always keeps at least one.
+  const setSlot = (s, i, v) => s.slice(0, i) + v + s.slice(i + 1)
+  const stick = () => setCard((c) => {
+    const i = c.s.indexOf('0')
+    return i < 0 ? c : { ...c, s: setSlot(c.s, i, 'c') }
+  })
+  const peel = (i) => setCard((c) => (c.s.replace(/0/g, '').length > 1 ? { ...c, s: setSlot(c.s, i, '0') } : c))
 
   // ---------- routes ----------
   const refreshMail = useCallback(async () => {
@@ -177,7 +170,7 @@ export default function App() {
   useEffect(() => {
     if (!fontsReady) return
     let live = true
-    Promise.race([ctrl.diorama?.ready, new Promise((r) => setTimeout(r, 8000))])
+    Promise.race([Promise.all([ctrl.diorama?.ready, ctrl.cardReady]), new Promise((r) => setTimeout(r, 8000))])
       .then(() => requestAnimationFrame(() => requestAnimationFrame(() => live && setStaged(true))))
     return () => { live = false }
   }, [fontsReady, ctrl])
@@ -201,7 +194,7 @@ export default function App() {
   const post = async () => {
     if (busy || posted) return
     if (!ready) {
-      setNotice(card.m.trim() ? 'Sign it first: tap the From line.' : 'Write them a note first: tap the card.')
+      setNotice(card.m.trim() ? 'Sign it first: tap the "sent by" line.' : 'Write them a note first: tap the card.')
       later(3200, () => setNotice(''))
       ctrl.show('writing')
       return
@@ -209,7 +202,6 @@ export default function App() {
     setBusy(true)
     field.current?.blur()
     const code = await encodeCard(card)
-    ctrl.setLifted(false)
     ctrl.show('writing')
     ctrl.doorTo = 1
     later(350, () => { ctrl.flightTo = 1 })
@@ -394,13 +386,12 @@ export default function App() {
   const inRoom = place === 'mailroom' && station === 'room'
   const hint = !staged ? 'Warming up the post office…'
     : going ? null
-    : place === 'mailroom' && station === 'desk' && !posted && !notice && !editing && !lifted && mode === 'compose'
-      ? 'Tap the card to write on it · tap the stamp to change the day · tap the red post box to post it'
+    : place === 'mailroom' && station === 'desk' && !posted && !notice && !editing && mode === 'compose'
+      ? 'Tap the card to write on it · tap a stamp to peel it off · tap the red post box to post it'
     : posted ? null
     : notice ? notice
     : editing ? (coarse ? 'Writing on the card. Tap anywhere else when you are done.' : 'Writing on the card · Tab for the next line · Esc when done')
-    : lifted ? 'Tap the caption to write · tap the photo to switch film or song'
-    : 'Tap the card to write on it · tap the stamp to change the day · drag to turn it · tap the mailbox to post'
+    : 'Tap the card to write on it · tap a stamp to peel it off · drag to turn it · tap the mailbox to post'
 
   const openAlbum = () => openAlbumAt(null)
   const closeAlbum = () => { history.replaceState(null, '', location.pathname + location.search); setAlbum(false) }
@@ -408,8 +399,8 @@ export default function App() {
   return (
     <div className={`app ${mode} at-${place} ${place === 'mailroom' ? `station-${station}` : ''}`}>
       <Stage ctrl={ctrl} paused={album || (inRoom && !going)} cardHidden={inRoom && !going} card={card} day={day} fontsReady={fontsReady}
-        editing={editing} caretOn={caretOn} editable={mode === 'compose' && !posted}
-        onField={startEditing} onStamp={nextDay} onKind={toggleKind}>
+        editing={editing} editable={mode === 'compose' && !posted}
+        onField={startEditing} onStick={stick} onPeel={peel}>
         <div className="brand">
           <span className="mark">Twelve Days</span>
           <span className="sub">{place === 'mailroom' && station === 'room' ? 'The post office · Christmas Eve' : `Day ${day.n} · ${day.line}`}</span>
@@ -466,18 +457,18 @@ export default function App() {
             <p className="from">A postcard from {card.f || 'someone'}</p>
             <p className="meta">Day {day.n} of twelve · {day.line}</p>
             <div className="row">
-              <button className="btn ghost" onClick={() => ctrl.flip()}>Turn it over</button>
+              <button className="btn quiet" onClick={() => ctrl.flip()}>Turn it over</button>
               <button className="btn" onClick={replyBack}>Send one back</button>
             </div>
-            <p className="hint">{lifted ? 'Tap anywhere to tuck it back' : 'Drag to turn it in your hands. Tap the polaroid to hold it up.'}</p>
+            <p className="hint">Drag to turn it in your hands.</p>
           </div>
         ) : inRoom ? null : posted ? (
           <div className="slip">
             <p className="done">{place === 'mailroom' ? 'Posted. It is in the red box.' : 'Posted. The flag is up.'}</p>
             <div className="link"><input readOnly value={posted.link} onFocus={(e) => e.target.select()} aria-label="Link to send" /><button className="btn" onClick={copy}>{copied ? 'Copied' : 'Copy link'}</button></div>
             <div className="row">
-              <button className="btn ghost" onClick={() => { location.hash = 'c-' + posted.code }}>Open it as them</button>
-              <button className="btn ghost" onClick={unpost}>Take it back out</button>
+              <button className="btn quiet" onClick={() => { location.hash = 'c-' + posted.code }}>Open it as them</button>
+              <button className="btn quiet" onClick={unpost}>Take it back out</button>
             </div>
             <p className="small">In this preview the link only opens here. It becomes a real address once the site is hosted.</p>
           </div>

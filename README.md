@@ -5,11 +5,13 @@ A 3D postcard advent calendar. Vite + React + React Three Fiber.
     npm install
     npm run dev
 
-- `public/art/day-NN.jpg`: art side for each day (portrait 2:3, e.g. 1024x1536). Register it in `src/lib/days.js`.
-- `public/art/paper-fibre.jpg`: Texturelabs Paper 178, blended into the writing side and used as a bump map.
-- `src/lib/days.js`: unlock dates (guess: Dec 14 to 25) and the `PREVIEW_ALL` switch.
+- `public/art/day-NN.jpg`: art side for each day, landscape 16:9 at 3200x1800 (the design's 2x export). Register it in `src/lib/days.js`. Day 1 is Mayank's "Ho Ho Hopefully You're Having Fun" airmail design.
+- `public/art/card/`: the card stock. `stock.jpg` is Texturelabs Paper 234 at 50% over #FBF3EB (how the design composes it), `relief.jpg` is the same paper as a bump map, `stamp-cat.png` is the cat stamp's picture panel.
+- `src/lib/card.js`: the writing side, measured off the design in its 3200x1800 pixels: lines, labels, field boxes, the three stamp slots and their tilt, and fonts (stand-ins: Coming Soon for handwriting, Courier Prime for the labels; swap `HAND` / `TYPE` once the real ones are in). The message limit is `LIMIT.m` in `src/App.jsx` (100 characters, from the design).
+- `src/lib/bend.js`: paper flex in the vertex shader, shared by every mesh on the card, plus the sharper texture sampling.
+- `src/lib/days.js`: unlock dates (guess: Dec 14 to 25) and the `PREVIEW_ALL` switch. `?day=N` opens a blank card on day N.
 - `src/lib/share.js`: the whole card lives in the link (`#c-...`), no backend.
-- `src/Postcard.jsx`: card, paper flex, polaroid, mailbox flight. `src/World.jsx`: tree, mailbox, snow.
+- `src/Postcard.jsx`: the card, stamps (tap the empty corner to stick one on, tap a stamp to peel it off, up to three), mailbox flight. `src/World.jsx`: tree, mailbox, snow for `?world=3d`.
 - `src/paper/`: the paper-cut theatre behind the card (SVG layers, no WebGL). It is the default world; `?world=3d` brings back the 3D night scene. `paper.html` shows the diorama on its own; `?parallax=off` holds it still.
 
 ## Credits

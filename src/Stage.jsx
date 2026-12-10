@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef } from 'react'
+import { Suspense, useEffect, useMemo, useRef } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
 import { Environment, Lightformer } from '@react-three/drei'
 import { EffectComposer, Bloom, DepthOfField, ToneMapping, Vignette } from '@react-three/postprocessing'
@@ -11,15 +11,30 @@ import { PAPER } from './lib/scene'
 
 const TAN = Math.tan(THREE.MathUtils.degToRad(15))
 
+// Frames a box (centre and half-size, in card units) with the camera. Normally the whole landscape
+// card with room for the hint line; while writing, the writing half comes closer (all the way
+// on a phone held upright, a touch on a wide screen).
 function Rig({ ctrl }) {
+  const look = useMemo(() => new THREE.Vector3(0, -0.03, 0), [])
+  const aim = useMemo(() => new THREE.Vector3(), [])
   useFrame(({ camera, size }, dt) => {
     const aspect = size.width / size.height
-    const fit = Math.max(1.28 / TAN, 0.86 / (TAN * aspect))
-    const z = fit * ctrl.zoom
-    camera.position.z += (z - camera.position.z) * Math.min(1, dt * 5)
-    const ly = ctrl.zoom > 1.1 ? -0.32 : -0.04
-    camera.position.y = 0.22 + ly + 0.04
-    camera.lookAt(0, ly, 0)
+    // on wide screens the card sits a little left of centre, clear of the mailbox on the right
+    let cx = aspect < 1 ? 0 : 0.1, cy = -0.03, hw = aspect < 1 ? 0.9 : 1.25, hh = 0.66
+    if (ctrl.editing) {
+      if (aspect < 1) { cx = 0.4; cy = 0.02; hw = 0.43; hh = 0.5 } else { cx = 0.14; hw = 1.0; hh = 0.58 }
+    }
+    if (ctrl.zoom > 1.1) cy = -0.2 // receiving: the card sits higher, clear of the note below it
+    // breathing room around the card (1 = card fills the frame); the upright-phone writing view keeps its close-up
+    const room = ctrl.editing && aspect < 1 ? 1 : 1.45
+    const z = Math.max(hh / TAN, hw / (TAN * aspect)) * ctrl.zoom * room
+    const k = Math.min(1, dt * 5)
+    aim.set(cx, cy, 0)
+    look.lerp(aim, k)
+    camera.position.x += (look.x - camera.position.x) * k
+    camera.position.y = look.y + 0.16
+    camera.position.z += (z - camera.position.z) * k
+    camera.lookAt(look)
   })
   return null
 }
@@ -106,18 +121,19 @@ export default function Stage({ ctrl, children, paused, cardHidden = false, ...c
         className="card-canvas"
         frameloop={paused ? 'never' : 'always'}
         shadows={!PAPER}
-        dpr={[1, 1.5]}
+        dpr={[1, 2]}
         camera={{ fov: 30, position: [0, 0.22, 4], near: 0.1, far: 60 }}
         gl={PAPER ? { alpha: true, antialias: true, powerPreference: 'high-performance' } : { antialias: false, powerPreference: 'high-performance' }}
-        onCreated={PAPER ? ({ gl }) => { gl.toneMapping = THREE.NeutralToneMapping } : undefined}
+        onCreated={(state) => { if (PAPER) state.gl.toneMapping = THREE.NeutralToneMapping; if (import.meta.env.DEV) window.__r3f = state }}
         onPointerMissed={missed}
       >
         <Rig ctrl={ctrl} />
         {PAPER ? (
-          // the card in warm room light from the upper left, matching the paper's shadows
+          // soft room light from the upper left, balanced so a card facing you shows the design's
+          // own colours (card materials skip tone mapping) and only shades as it turns away
           <>
-            <hemisphereLight args={['#e4e9f5', '#4a3a36', 0.75]} />
-            <directionalLight position={[-3, 4, 5]} intensity={2.3} color="#fff0dc" />
+            <hemisphereLight args={['#ffffff', '#b9b8b6', 1.64]} />
+            <directionalLight position={[-2.5, 3, 6]} intensity={2.15} color="#ffffff" />
           </>
         ) : (<>
         {/* night: cool moonlight from behind as the key, warm lamplight only on the card in your hands */}
@@ -130,14 +146,15 @@ export default function Stage({ ctrl, children, paused, cardHidden = false, ...c
         />
         <spotLight position={[-1.6, 2.2, 5.2]} angle={0.32} penumbra={0.9} intensity={65} color="#ffd9a8" />
         </>)}
-        <Environment resolution={256} frames={1}>
+        {/* the night scene's reflections; the paper card is lit by the two lights alone */}
+        {!PAPER && <Environment resolution={256} frames={1}>
           <color attach="background" args={['#05080f']} />
           <Lightformer form="circle" intensity={4} color="#c9d8ff" position={[-1, 6, -10]} scale={3} />
           <Lightformer intensity={0.5} color="#5d7bc4" position={[0, 6, 0]} rotation-x={Math.PI / 2} scale={[20, 20, 1]} />
           <Lightformer intensity={1.2} color="#ffb36b" position={[-5, 0, 0]} rotation-y={Math.PI / 2} scale={[3, 3, 1]} />
           <Lightformer intensity={0.6} color="#ffe2b8" position={[0, 1, 5]} scale={[4, 2, 1]} />
           <Lightformer intensity={0.35} color="#dfe8ff" position={[0, -4, 0]} rotation-x={-Math.PI / 2} scale={[20, 20, 1]} />
-        </Environment>
+        </Environment>}
         <Suspense fallback={null}>
           {PAPER ? <PaperMailbox ctrl={ctrl} /> : <World ctrl={ctrl} />}
           <Postcard ctrl={ctrl} {...cardProps} />

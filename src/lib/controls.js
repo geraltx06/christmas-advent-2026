@@ -1,7 +1,10 @@
 // One mutable object that the pointer handlers, the buttons and the render loop all share.
 // Angles in radians. ry = 0 shows the art side, ry = PI the writing side.
 export function createControls() {
+  let markCardReady
+  const cardReady = new Promise((r) => { markCardReady = r })
   return {
+    cardReady, markCardReady,    // resolves once the card's paper and art are on it
     ry: 0, rx: 0, vy: 0, vx: 0, ty: 0,
     drag: false, lx: 0, ly: 0, lt: 0,
     hx: 0, hy: 0, tiltX: 0, tiltY: 0,
