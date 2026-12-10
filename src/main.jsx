@@ -1,5 +1,7 @@
 import { createRoot } from 'react-dom/client'
 import App from './App.jsx'
+import '@fontsource/coming-soon/400.css'
+import '@fontsource/courier-prime/400.css'
 import '@fontsource/caveat/500.css'
 import '@fontsource/caveat/700.css'
 import '@fontsource/fraunces/400.css'

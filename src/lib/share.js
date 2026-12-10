@@ -1,6 +1,9 @@
 // Card data lives entirely in the link: JSON -> deflate -> base32 (letters + digits only).
+import { cleanStamps } from './card'
+
 const AL = 'abcdefghijklmnopqrstuvwxyz234567'
-const KEYS = ['d', 't', 'f', 'm', 'k', 'ti', 'b', 'n']
+// new keys go on the end, so older links still open
+const KEYS = ['d', 't', 'f', 'm', 'k', 'ti', 'b', 'n', 's']
 
 function b32(bytes) {
   let bits = 0, val = 0, out = ''
@@ -40,5 +43,6 @@ export async function decodeCard(code) {
   const card = {}
   KEYS.forEach((k, i) => { card[k] = k === 'd' ? Math.min(12, Math.max(1, Number(arr[i]) || 1)) : String(arr[i] ?? '').slice(0, 260) })
   if (card.k !== 'song') card.k = 'movie'
+  card.s = cleanStamps(card.s)
   return card
 }

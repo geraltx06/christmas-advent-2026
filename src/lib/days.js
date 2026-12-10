@@ -1,5 +1,5 @@
 // The twelve days. Unlock dates are a guess: Dec 14 to Dec 25, one per day.
-// Drop artwork into public/art/ and point `art` at it. Portrait, 2:3 (e.g. 1024x1536).
+// Drop artwork into public/art/ and point `art` at it. Landscape 16:9, 3200x1800 (the design's 2x export).
 const LINES = [
   'A partridge in a pear tree', 'Two turtle doves', 'Three French hens', 'Four calling birds',
   'Five gold rings', 'Six geese a-laying', 'Seven swans a-swimming', 'Eight maids a-milking',
