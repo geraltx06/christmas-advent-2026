@@ -2,16 +2,27 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { createDiorama } from './paper/diorama'
+import { createMailroom } from './paper/mailroom'
 
 const still = typeof matchMedia !== 'undefined' && (matchMedia('(prefers-reduced-motion: reduce)').matches || new URLSearchParams(location.search).get('parallax') === 'off')
 
-// The paper-cut theatre behind the card: plain DOM under the transparent canvas.
+// The paper-cut theatre behind the card: plain DOM under the transparent canvas. The village and
+// the post office are two sets on the same stage; both sit behind the one theatre frame.
 export default function Diorama({ ctrl }) {
   const ref = useRef()
   useEffect(() => {
-    const d = createDiorama(ref.current, { parallax: !still })
+    const root = ref.current
+    const d = createDiorama(root, { parallax: !still })
     ctrl.diorama = d
-    return () => { d.destroy(); ctrl.diorama = null }
+    ctrl.scene = d
+    const m = createMailroom(root, { onAction: (...a) => ctrl.onRoomAction?.(...a) })
+    root.insertBefore(m.el, d.theatreEl)
+    const veil = document.createElement('div')
+    veil.className = 'scene-veil'
+    root.insertBefore(veil, d.theatreEl)
+    ctrl.mailroom = m
+    ctrl.veil = veil
+    return () => { m.destroy(); d.destroy(); ctrl.diorama = null; ctrl.mailroom = null; ctrl.scene = null }
   }, [ctrl])
   return <div ref={ref} />
 }
@@ -27,11 +38,15 @@ export function PaperMailbox({ ctrl }) {
     ctrl.slotOut = new THREE.Vector3()
     ctrl.slotQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.2, -0.7, 0.15))
   }, [ctrl])
+  const euler = useMemo(() => new THREE.Euler(), [])
   useFrame((_, dt) => {
     ctrl.door += (ctrl.doorTo - ctrl.door) * (1 - Math.exp(-dt * 7))
     ctrl.flag += (ctrl.flagTo - ctrl.flag) * (1 - Math.exp(-dt * 5))
-    const d = ctrl.diorama
+    const d = ctrl.scene || ctrl.diorama
     if (!d) return
+    // the post office's slots face you; the village mailbox's door is turned to the side
+    if (d.slotEuler) ctrl.slotQuat.setFromEuler(euler.set(...d.slotEuler()))
+    else ctrl.slotQuat.setFromEuler(euler.set(-0.2, -0.7, 0.15))
     d.setDoor(ctrl.door)
     d.setFlag(ctrl.flag)
     const [sx, sy] = d.mailboxSlot()

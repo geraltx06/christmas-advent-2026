@@ -1,8 +1,9 @@
 // The paper Christmas theatre: composes the cut pieces into stacked layers (back to front),
 // drives the parallax, and hands the app its mailbox. createDiorama(el) returns the API.
-import { createDefs, createPaperLayer, rasterize, h, seeded, C, VIEW } from './paper'
+import { createDefs, createPaperLayer, rasterize, h, seeded, cut, piece, poly, C, VIEW } from './paper'
 import * as O from './objects'
 import { createTheatre } from './theatre'
+import './fonts'
 
 // [id, parallax]: how strongly each layer follows the pointer
 const LAYERS = [
@@ -12,6 +13,18 @@ const LAYERS = [
 const SHIFT = 30 // px a layer with parallax 1 moves at the edge of the screen
 const BLEED = 24 // px painted past each edge so parallax never shows a seam
 const MAILBOX = { x: 1248, y: 866, height: 200 }
+// the cottage is the village post office: its board, and the part of it you can tap to go in
+const COTTAGE = { x: 362, y: 676, bounds: [-22, -205, 266, 10], door: [49, -30] }
+
+// "Post Office" lettered on a green board across the front gable
+function postOfficeBoard({ x, y }) {
+  const g = h('g', { class: 'paper-obj post-office-board', transform: `translate(${x} ${y})`, filter: cut({ blur: 2.4, dist: 2, opacity: 0.5 }) })
+  g.append(piece(poly([[6, -108], [118, -108], [120, -90], [4, -90]]), '#2e4a3b', { grain: 0.6 }),
+    h('rect', { x: 9, y: -105.5, width: 106, height: 13, fill: 'none', stroke: C.gold, 'stroke-width': 0.9 }),
+    h('text', { x: 62, y: -95.6, 'text-anchor': 'middle', 'font-family': 'Fraunces, Georgia, serif', 'font-weight': 600, 'font-size': 9.6, 'letter-spacing': 1.6, fill: C.cream }, 'POST OFFICE'),
+    h('circle', { cx: 4, cy: -99, r: 2, fill: C.gold }), h('circle', { cx: 120, cy: -99, r: 2, fill: C.gold }))
+  return g
+}
 
 function sky(L) {
   const rnd = seeded(101)
@@ -75,7 +88,7 @@ function forests(far, mid) {
 }
 
 function structures(L, deco) {
-  L.add(O.createCottage({ x: 362, y: 676, name: 'cottage' }),
+  L.add(O.createCottage({ x: COTTAGE.x, y: COTTAGE.y, name: 'cottage' }), postOfficeBoard(COTTAGE),
     O.createFence({ x: 140, y: 700, length: 200, posts: 6, slope: -6, seed: 41, name: 'fence-left' }),
     O.createFence({ x: 985, y: 694, length: 345, posts: 9, slope: 8, seed: 42, name: 'fence-right' }),
     O.createLamp({ x: 316, y: 758, height: 255, name: 'lamp' }))
@@ -159,20 +172,32 @@ export function createDiorama(root, { parallax = true } = {}) {
     return [x * s + (W - VIEW.w * s) / 2 + L.offset[0], y * s + (H - VIEW.h * s) / 2 + L.offset[1]]
   }
 
-  // parallax: layers ease toward the pointer, nearer ones further
-  let on = parallax, raf = 0
+  // parallax: layers ease toward the pointer, nearer ones further. push: walking up to the post
+  // office door, every layer swells about the door, the nearer ones faster (theatre excepted)
+  let on = parallax, raf = 0, push = 1, pushTween = null, origin = null
   const target = [0, 0], cur = [0, 0]
-  const tick = () => {
+  const tick = (now) => {
     cur[0] += (target[0] - cur[0]) * 0.07; cur[1] += (target[1] - cur[1]) * 0.07
+    let busy = Math.abs(target[0] - cur[0]) + Math.abs(target[1] - cur[1]) > 0.0005
+    if (pushTween) {
+      const k = Math.max(0, Math.min(1, (performance.now() - pushTween.t0) / pushTween.ms))
+      push = pushTween.from + (pushTween.to - pushTween.from) * pushTween.ease(k)
+      if (k >= 1) { const done = pushTween.done; pushTween = null; done() } else busy = true
+    }
     for (const L of layers.values()) {
       L.offset = [-cur[0] * L.parallax * SHIFT, -cur[1] * L.parallax * SHIFT * 0.6]
-      L.el.style.transform = `translate3d(${L.offset[0].toFixed(2)}px, ${L.offset[1].toFixed(2)}px, 0)`
+      const z = L === theatre || push === 1 ? 1 : 1 + (push - 1) * ((L.parallax + 0.12) / 0.44)
+      const t = `translate3d(${L.offset[0].toFixed(2)}px, ${L.offset[1].toFixed(2)}px, 0)${z !== 1 ? ` scale(${z.toFixed(4)})` : ''}`
+      if (t !== L.t) { L.el.style.transform = t; L.t = t }
     }
-    raf = Math.abs(target[0] - cur[0]) + Math.abs(target[1] - cur[1]) > 0.0005 ? requestAnimationFrame(tick) : 0
+    raf = busy ? requestAnimationFrame(tick) : 0
   }
   const kick = () => { if (!raf) raf = requestAnimationFrame(tick) }
+  const L0 = () => { cancelAnimationFrame(raf); raf = 0; tick(performance.now()) }
+  let listening = true
+  const setParallaxListening = (v) => { listening = v }
   const move = (e) => {
-    if (!on || e.pointerType === 'touch') return
+    if (!on || !listening || e.pointerType === 'touch') return
     target[0] = (e.clientX / innerWidth) * 2 - 1; target[1] = (e.clientY / innerHeight) * 2 - 1
     kick()
   }
@@ -200,6 +225,29 @@ export function createDiorama(root, { parallax = true } = {}) {
     },
     // the mail slot, in px from the diorama's top-left
     mailboxSlot: () => toScreen(MAILBOX.x + mailbox.slot[0], MAILBOX.y + mailbox.slot[1]),
+    hitCottage(px, py) {
+      const L = layers.get('structures'), [x0, y0, x1, y1] = COTTAGE.bounds
+      const a = toScreen(COTTAGE.x + x0, COTTAGE.y + y0, L), b = toScreen(COTTAGE.x + x1, COTTAGE.y + y1, L)
+      return px >= a[0] && px <= b[0] && py >= a[1] && py <= b[1]
+    },
+    cottageDoor: () => toScreen(COTTAGE.x + COTTAGE.door[0], COTTAGE.y + COTTAGE.door[1], layers.get('structures')),
+    // swell toward (or back from) the post office door: z = 1 is at rest
+    push(z, ms = 1000, curve = (t) => t * t * t) {
+      if (!origin || z !== 1) {
+        const [ox, oy] = api.cottageDoor()
+        origin = `${ox.toFixed(1)}px ${oy.toFixed(1)}px`
+        for (const L of layers.values()) if (L !== theatre) L.el.style.transformOrigin = origin
+      }
+      return new Promise((done) => {
+        if (ms <= 0) { push = z; L0(); return done() }
+        pushTween?.done()
+        pushTween = { from: push, to: z, ms, ease: curve, t0: performance.now(), done }
+        kick()
+      })
+    },
+    // hide the village (but not the theatre) while you are inside
+    setShown(v) { for (const L of layers.values()) if (L !== theatre) L.el.style.visibility = v ? '' : 'hidden'; setParallaxListening(v) },
+    theatreEl: theatre.el,
     hitMailbox(px, py) {
       const [x0, y0, x1, y1] = mailbox.bounds, a = toScreen(MAILBOX.x + x0, MAILBOX.y + y0), b = toScreen(MAILBOX.x + x1, MAILBOX.y + y1)
       return px >= a[0] && px <= b[0] && py >= a[1] && py <= b[1]

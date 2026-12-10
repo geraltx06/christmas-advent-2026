@@ -36,7 +36,7 @@ const bird = (x, y, s, fg, bg, flip = false) => (
   </g>
 )
 
-const MOTIFS = {
+export const MOTIFS = {
   partridge: (f, b) => (<g>
     <rect x="-2" y="6" width="4" height="22" fill={f} />
     <circle cx="0" cy="-6" r="19" fill={f} />
