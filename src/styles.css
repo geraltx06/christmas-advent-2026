@@ -143,3 +143,4 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--gold); outl
 }
 @keyframes fade-in { from { opacity: 0 } to { opacity: 1 } }
 @media (prefers-reduced-motion: reduce) { .dept-slip, .dept-bar, .back-btn { animation: none } }
+.fps-meter { position: fixed; left: 8px; bottom: 8px; z-index: 99; padding: 3px 8px; border-radius: 6px; background: rgba(0, 0, 0, .7); color: #9f9; font: 12px ui-monospace, monospace; pointer-events: none }
