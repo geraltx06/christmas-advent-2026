@@ -29,7 +29,7 @@ export const AREAS = {
 }
 
 export function createMailroom(root, { onAction } = {}) {
-  const room = createRoom(root)
+  const room = createRoom(root, { half: 470, wallNear: 0.3 }) // side walls at world x 330 / 1270, out to depth 0.3
   const el = room.el
   el.classList.add('mailroom')
   const live = []

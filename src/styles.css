@@ -138,6 +138,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--gold); outl
   .dept-bar button { padding: 10px 8px; font-size: 13.5px }
   .back-btn { top: 76px }
   .corner-btns { gap: 8px }
+  .brand { max-width: calc(100% - 180px) }
+  .brand .sub { font-size: 13.5px; line-height: 1.25 }
 }
 @keyframes fade-in { from { opacity: 0 } to { opacity: 1 } }
 @media (prefers-reduced-motion: reduce) { .dept-slip, .dept-bar, .back-btn { animation: none } }

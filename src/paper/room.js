@@ -30,7 +30,8 @@ function homography(w, hh, q) {
   return `matrix3d(${m.map((v) => +v.toFixed(7)).join(',')})`
 }
 
-export function createRoom(root, { dprCap = 1.5 } = {}) {
+// half: the room's half-width at the side walls (world units); wallNear: depth where the side walls end
+export function createRoom(root, { dprCap = 1.5, half = VIEW.w / 2, wallNear = 0 } = {}) {
   const el = document.createElement('div')
   el.className = 'room'
   root.append(el)
@@ -88,8 +89,10 @@ export function createRoom(root, { dprCap = 1.5 } = {}) {
   }
   const kick = () => { if (!raf && W > 1) raf = requestAnimationFrame(frame) }
 
-  // how far you can walk sideways before the room runs out (the side walls fill the edges)
-  const roomX = () => Math.max(0, VIEW.w / 2 - W / (2 * s * cam.f) * (1 - cam.z) - 10)
+  // how far you can walk sideways: never past where the side walls still reach the screen's edge
+  // (their near end is at depth WALL_NEAR), and no further than the old back-wall limit
+  const roomX = () => Math.max(0, Math.min(VIEW.w / 2 - W / (2 * s * cam.f) * (1 - cam.z) - 10,
+    half - (W / 2) * Math.max(0, wallNear - cam.z) / (s * cam.f) - 12))
   const clampX = (x) => Math.max(-roomX(), Math.min(roomX(), x))
 
   // ---------- sheets ----------
