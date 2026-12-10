@@ -152,7 +152,7 @@ function Slot({ slot, away, lifting }) {
           <StampArt stamp={slot} id={slot.id} />
         </div>
       ) : (
-        <div className="ghost">
+        <div className="stamp-ghost">
           <span className="q">?</span>
           <span className="cap">{shownShort(slot)}</span>
         </div>
@@ -401,7 +401,7 @@ export default function StampBook({ open = true, onClose, focus = null }) {
   const openStamp = useCallback((id, el) => {
     const index = SLOTS.findIndex((s) => s.id === id)
     if (index < 0) return
-    const stampEl = el.querySelector('.stamp, .ghost')
+    const stampEl = el.querySelector('.stamp, .stamp-ghost')
     const rect = stampEl.getBoundingClientRect()
     if (SLOTS[index].got && !reduced) {
       setLifting(id)

@@ -111,10 +111,10 @@
 .stamp.away { opacity: 0; transition: none }
 .stamp-svg { display: block; width: 100%; height: 100% }
 
-.ghost { position: absolute; left: 50%; top: 2.5%; width: 86%; aspect-ratio: 120 / 150; transform: translateX(-50%); border: .35cqw dashed rgba(120, 108, 88, .45); border-radius: .6cqw;
+.stamp-ghost { position: absolute; left: 50%; top: 2.5%; width: 86%; aspect-ratio: 120 / 150; transform: translateX(-50%); border: .35cqw dashed rgba(120, 108, 88, .45); border-radius: .6cqw;
   display: grid; justify-items: center; align-content: start; padding-top: 18%; gap: 1cqw; color: rgba(120, 108, 88, .65) }
-.ghost .q { font: 600 8cqw/1 Fraunces, Georgia, serif; opacity: .5 }
-.ghost .cap { font: 600 2cqw/1.2 "Instrument Sans", system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; text-align: center; padding: 0 1cqw }
+.stamp-ghost .q { font: 600 8cqw/1 Fraunces, Georgia, serif; opacity: .5 }
+.stamp-ghost .cap { font: 600 2cqw/1.2 "Instrument Sans", system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; text-align: center; padding: 0 1cqw }
 
 /* the clear pocket: glossy, slightly milky, with a thumb notch at the top */
 .sleeve { position: absolute; left: -1%; right: -1%; bottom: 0; height: 61%; border-radius: .8cqw .8cqw 1.4cqw 1.4cqw; overflow: hidden;
