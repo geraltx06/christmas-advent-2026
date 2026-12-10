@@ -357,7 +357,8 @@ export function createMailroom(root, { onAction } = {}) {
     room, el, AREAS,
     get ready() { return Promise.all([art, room.ready]).then(() => room.ready) },
     get focused() { return focused },
-    start() { art.then(() => room.start()) },
+    // the pigeonholes' mail is laid out once the room is built (setInbox may come in before that)
+    start() { art.then(() => room.start()); room.ready.then(() => api.setInbox(inbox)) },
     setEnabled: (v) => room.setEnabled(v),
     focus: (id, ms) => setFocus(id, ms),
     // where the camera stands: 'room' (looking around), 'desk' (card in hand; keeps the post box in view)
@@ -386,6 +387,7 @@ export function createMailroom(root, { onAction } = {}) {
     hide() { el.classList.remove('shown') },
     setInbox(list) {
       inbox = list
+      if (!mailSprites.every((sp) => sp.el)) return
       for (const sp of mailSprites) {
         const mine = list.filter((m) => m.d === sp.hole)
         sp.el.hidden = !mine.length
