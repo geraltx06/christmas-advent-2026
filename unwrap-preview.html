@@ -1,0 +1,10 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><base href="/"><style>body{margin:0;height:100vh;background:#3a2418}</style></head>
+<body><div id="root"></div><script type="module">
+import React from 'react'; import { createRoot } from 'react-dom/client'
+import '@fontsource/fraunces/600.css'; import '@fontsource/caveat/700.css'; import '@fontsource/instrument-sans/600.css'
+import Unwrap from '/src/album/Unwrap.jsx'; import { SLOTS } from '/src/album/stamps.js'
+const q = new URLSearchParams(location.search), n = +(q.get('n') || 1)
+const btn = Object.assign(document.createElement('div'), { className: 'book-btn', style: 'position:fixed;top:18px;right:18px' })
+btn.innerHTML = '<span class="mini-book" style="display:block;width:34px;height:44px;background:#6f121c"></span>'; document.body.append(btn)
+createRoot(document.getElementById('root')).render(React.createElement(Unwrap, { stamps: SLOTS.slice(0, n), from: q.get('from'), onDone: () => {} }))
+</script></body></html>

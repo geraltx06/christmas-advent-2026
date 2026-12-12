@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { CARD, FIELDS, FIELD_KEYS, SLOTS, STOCK, RELIEF, drawStock, drawField, drawStampFace, drawPostmark, drawPlaceholderArt, zoneAt, image } from './lib/card'
+import { CARD, FIELDS, FIELD_KEYS, SLOTS, STOCK, RELIEF, drawStock, drawField, drawStampFace, drawPostmark, drawPlaceholderArt, zoneAt, image, WARMTH } from './lib/card'
 import { CARD_W as W, CARD_H as H, bend, bendZ, cardMaterial } from './lib/bend'
 import { stampImage } from './album/stampImage'
 
@@ -187,11 +187,12 @@ export default function Postcard({ card, day, ctrl, fontsReady, editing, editabl
   }, [gl])
 
   const mats = useMemo(() => {
-    const paper = { roughness: 0.86, metalness: 0, envMapIntensity: 0, toneMapped: false, bumpScale: 0.55 }
+    // one warm paper for both faces and the edge (WARMTH in lib/card.js)
+    const paper = { color: WARMTH, roughness: 0.86, metalness: 0, envMapIntensity: 0, toneMapped: false, bumpScale: 0.55 }
     return {
       art: cardMaterial(new THREE.MeshStandardMaterial({ ...paper, map: T_.art })),
       writing: cardMaterial(new THREE.MeshStandardMaterial({ ...paper, map: T_.writing })),
-      edge: cardMaterial(new THREE.MeshStandardMaterial({ color: '#e9e3dc', roughness: 0.9, toneMapped: false })),
+      edge: cardMaterial(new THREE.MeshStandardMaterial({ color: new THREE.Color('#e9e3dc').multiply(new THREE.Color(WARMTH)), roughness: 0.9, toneMapped: false })),
       fields: Object.fromEntries(FIELD_KEYS.map((k) => [k, cardMaterial(new THREE.MeshStandardMaterial({
         map: T_.fields[k].t, transparent: true, depthWrite: false, premultipliedAlpha: true, roughness: 0.7,
         metalness: 0, envMapIntensity: 0, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,

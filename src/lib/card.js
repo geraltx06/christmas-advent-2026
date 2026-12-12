@@ -208,17 +208,14 @@ export function drawStampFace(canvas, face, k = 2, ink) {
 }
 
 // ---------- writing side: the printed card ----------
-const WARMTH = '#fcefdc'
+// How warm the card's paper is: tints both faces and the edge alike (Postcard.jsx), so the art
+// side and the writing side read as one sheet. Closer to #ffffff is cooler.
+export const WARMTH = '#fcefdc'
 export function drawStock(ctx, stock) {
   const { w, h } = CARD
-  ctx.fillStyle = '#f1e6d6'
+  ctx.fillStyle = '#efe9e4'
   ctx.fillRect(0, 0, w, h)
   if (stock?.complete && stock.naturalWidth) ctx.drawImage(stock, 0, 0, w, h)
-  // warm the stock: a soft cream multiply over the scan (lighten WARMTH to cool it back down)
-  ctx.globalCompositeOperation = 'multiply'
-  ctx.fillStyle = WARMTH
-  ctx.fillRect(0, 0, w, h)
-  ctx.globalCompositeOperation = 'source-over'
   ctx.fillStyle = DIVIDER.color
   ctx.fillRect(DIVIDER.x, DIVIDER.y0, DIVIDER.width, DIVIDER.y1 - DIVIDER.y0)
   ctx.fillStyle = INK

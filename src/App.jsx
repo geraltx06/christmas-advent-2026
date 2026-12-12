@@ -7,6 +7,7 @@ import { encodeCard, decodeCard } from './lib/share'
 import { inbox as readInbox, file as fileMail, merge as mergeMail } from './lib/inbox'
 import { collected, SLOTS as BOOK } from './album/stamps'
 import StampArt from './album/StampArt'
+import Unwrap from './album/Unwrap'
 import { checkIn, forPosting, sync } from './lib/collection'
 import { api, tz, say } from './lib/api'
 import { AREAS } from './paper/mailroom'
@@ -54,7 +55,7 @@ export default function App() {
   const [copied, setCopied] = useState(false)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
-  const [gift, setGift] = useState('') // news of a stamp you just collected
+  const [unwraps, setUnwraps] = useState([]) // new stamps waiting to be unwrapped, one present at a time
   const [drawer, setDrawer] = useState(false) // your stamps, to pick one for the card
   const [, setBook] = useState(0) // bumped when the collection changes, so the book redraws
   const [albumBuilt, setAlbumBuilt] = useState(false)
@@ -135,20 +136,20 @@ export default function App() {
     setDrawer(false)
   }
   const peel = (i) => setCard((c) => ({ ...c, s: c.s.map((x, j) => (j === i ? null : x)) }))
-  const announce = (ids, first, from) => {
-    ids = ids.filter((id) => BOOK.some((b) => b.id === id))
-    if (!ids.length) return
+  // new stamps arrive as a present to unwrap
+  const announce = (ids, from) => {
+    const stamps = ids.map((id) => BOOK.find((b) => b.id === id)).filter(Boolean)
+    if (!stamps.length) return
     setBook((n) => n + 1)
-    const names = ids.map((id) => BOOK.find((b) => b.id === id).name).join(', ')
-    setGift(from ? `A gift from ${from}: ${names}.` : first ? `Your first stamp: ${names}.` : `New in your stamp book: ${names}.`)
-    setTimeout(() => setGift(''), 7000)
+    setUnwraps((q) => [...q, { stamps, from, key: Date.now() + Math.random() }])
   }
+  const unwrapped = useCallback(() => setUnwraps((q) => q.slice(1)), [])
 
   const opened = async (id) => {
     try {
       const r = await api('open', { body: { id, tz: tz() } })
       mergeMail(r.mail); refreshMail()
-      announce(sync(r.stamps), false, r.gifts.length ? r.from : null)
+      announce(sync(r.stamps), r.gifts.length ? r.from : null)
     } catch { /* offline: the card still shows; its stamps come next visit */ }
   }
   // open a card in the pigeonholes or one you just posted: short ids are real paths, old codes are hashes
@@ -242,12 +243,11 @@ export default function App() {
     const warm = setTimeout(() => { warmAlbum(); startTransition(() => setAlbumBuilt(true)) }, 4000)
     // checking in: the post office hands you the day stamps that are open where you are
     const checkin = setTimeout(async () => {
-      const first = collected() === 0
       try {
         const me = await api('me', { body: { tz: tz() } })
         mergeMail(me.mail); refreshMail()
-        announce(sync(me.stamps), first)
-      } catch { announce(checkIn(), collected() === 1) }
+        announce(sync(me.stamps))
+      } catch { announce(checkIn()) }
     }, 2200)
     // and paint the post office in the background, so walking in is instant
     const office = setTimeout(() => { refreshMail(); warmMusic() }, 0)
@@ -304,7 +304,7 @@ export default function App() {
     later(1850, () => {
       ctrl.doorTo = 0; ctrl.flagTo = 1
       const earned = sent ? (sync(sent.stamps), sent.earned) : forPosting(card)
-      if (earned.length) setBook((n) => n + 1)
+      announce(earned)
       setPosted(sent
         ? { id: sent.id, link: `${location.origin}/c/${sent.id}`, earned }
         : { code, link: `${location.href.split('#')[0]}#c-${code}`, earned })
@@ -491,7 +491,7 @@ export default function App() {
   }
 
   const inRoom = place === 'mailroom' && station === 'room'
-  const msg = notice || gift
+  const msg = notice
   const hint = staged && !going && !posted ? msg : null
   const mine = BOOK.filter((b) => b.got)
   const canStamp = drawer && staged && !going && !inRoom && mode === 'compose' && !posted
@@ -574,7 +574,6 @@ export default function App() {
         ) : posted ? (
           <div className="slip">
             <p className="done">{place === 'mailroom' ? 'Posted. It is in the red box.' : 'Posted. The flag is up.'}</p>
-            {posted.earned?.length > 0 && <p className="small earned">New in your stamp book: {posted.earned.map((id) => BOOK.find((b) => b.id === id).name).join(', ')}.</p>}
             <div className="link"><input readOnly value={posted.link} onFocus={(e) => e.target.select()} aria-label="Link to send" /><button className="btn" onClick={copy}>{copied ? 'Copied' : 'Copy link'}</button></div>
             <div className="row">
               <button className="btn quiet" onClick={() => goCard(posted)}>Open it as them</button>
@@ -582,9 +581,10 @@ export default function App() {
             </div>
           </div>
         ) : (
-          hint && <p className={`hint floating ${notice ? 'warn' : gift && hint === gift ? 'gift' : ''}`}>{hint}</p>
+          hint && <p className="hint floating warn">{hint}</p>
         )}
       </Stage>
+      {unwraps[0] && <Unwrap key={unwraps[0].key} stamps={unwraps[0].stamps} from={unwraps[0].from} onDone={unwrapped} />}
       {(album || albumBuilt) && <StampBook key={collected()} open={album} onClose={closeAlbum} focus={album ? albumFocus : null} />}
     </div>
   )
