@@ -4,10 +4,11 @@ import StampBook, { warmAlbum } from './album/StampBook'
 import { createControls } from './lib/controls'
 import { DAYS } from './lib/days'
 import { encodeCard, decodeCard } from './lib/share'
-import { inbox as readInbox, file as fileMail } from './lib/inbox'
+import { inbox as readInbox, file as fileMail, merge as mergeMail } from './lib/inbox'
 import { collected, SLOTS as BOOK } from './album/stamps'
 import StampArt from './album/StampArt'
-import { checkIn, forPosting } from './lib/collection'
+import { checkIn, forPosting, sync } from './lib/collection'
+import { api, tz, say } from './lib/api'
 import { AREAS } from './paper/mailroom'
 import { hasMusic, warmMusic, toggleMusic } from './lib/music'
 import { NO_STAMPS, messageFits } from './lib/card'
@@ -21,6 +22,17 @@ const BLANK = { d: 1, t: '', f: '', m: '', s: NO_STAMPS, k: 'movie', ti: '', b: 
 const LIMIT = { t: 24, f: 24, m: 100 }
 // Tab walks the card like you would with a pen
 const ORDER = ['t', 'm', 'f']
+// a card from the server (embedded in its /c/ page, or fetched), in the app's own shape
+const CARD_PATH = /^\/c\/([1-9A-HJ-NP-Za-km-z]{7})\/?$/
+async function fetchCard(id) {
+  const pre = window.__CARD?.id === id ? window.__CARD : null
+  if (pre?.missing) throw Object.assign(new Error(), { code: 'card_not_found' })
+  const raw = pre || await api('cards?id=' + id, { method: 'GET' })
+  if (raw.status !== 'live') throw Object.assign(new Error(), { code: { held: 'card_held', recalled: 'card_recalled' }[raw.status] || 'card_removed' })
+  const s = [null, null, null]
+  raw.card_stamps.forEach((x) => { s[x.position] = x.stamp_id })
+  return { ...BLANK, id: raw.id, d: raw.day_n, t: raw.to_name, f: raw.from_name, m: raw.message, s }
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const easeIn = (t) => t * t * t, easeOut = (t) => 1 - (1 - t) ** 3
 // what each department of the post office says when you look closer
@@ -61,7 +73,7 @@ export default function App() {
   const field = useRef()
   const timers = useRef([])
   const editingRef = useRef(null)
-  if (typeof window !== 'undefined') window.__postcard = ctrl
+  if (import.meta.env.DEV) window.__postcard = ctrl
 
   const later = (ms, fn) => timers.current.push(setTimeout(fn, ms))
   const clearTimers = () => { timers.current.forEach(clearTimeout); timers.current = [] }
@@ -123,13 +135,29 @@ export default function App() {
     setDrawer(false)
   }
   const peel = (i) => setCard((c) => ({ ...c, s: c.s.map((x, j) => (j === i ? null : x)) }))
-  const announce = (ids, first) => {
+  const announce = (ids, first, from) => {
+    ids = ids.filter((id) => BOOK.some((b) => b.id === id))
     if (!ids.length) return
     setBook((n) => n + 1)
     const names = ids.map((id) => BOOK.find((b) => b.id === id).name).join(', ')
-    setGift(first ? `Your first stamp: ${names}.` : `New in your stamp book: ${names}.`)
+    setGift(from ? `A gift from ${from}: ${names}.` : first ? `Your first stamp: ${names}.` : `New in your stamp book: ${names}.`)
     setTimeout(() => setGift(''), 7000)
   }
+
+  const opened = async (id) => {
+    try {
+      const r = await api('open', { body: { id, tz: tz() } })
+      mergeMail(r.mail); refreshMail()
+      announce(sync(r.stamps), false, r.gifts.length ? r.from : null)
+    } catch { /* offline: the card still shows; its stamps come next visit */ }
+  }
+  // open a card in the pigeonholes or one you just posted: short ids are real paths, old codes are hashes
+  const goCard = ({ id, code }) => {
+    if (id) { history.pushState(null, '', '/c/' + id); route() }
+    else if (location.hash === '#c-' + code) route()
+    else location.hash = 'c-' + code
+  }
+  const lastPath = useRef(location.pathname)
 
   // ---------- routes ----------
   const refreshMail = useCallback(async () => {
@@ -144,11 +172,15 @@ export default function App() {
     const h = location.hash.slice(1)
     if (h === 'album') setAlbum(true) // the stamp book opens over a normal compose scene
     const inside = placeRef.current === 'mailroom'
-    if (h.startsWith('c-')) {
+    lastPath.current = location.pathname
+    const pid = !h.startsWith('c-') && location.pathname.match(CARD_PATH)?.[1]
+    if (h.startsWith('c-') || pid) {
       try {
-        const c = await decodeCard(h.slice(2))
+        const c = pid ? await fetchCard(pid) : await decodeCard(h.slice(2))
         // every card you open is filed in the post office's pigeonholes
-        if (c.f !== 'The Post Office') { fileMail(h.slice(2), c); refreshMail() }
+        if (c.f !== 'The Post Office') { fileMail(c.id || h.slice(2), c); refreshMail() }
+        // once it has really been seen (not just loaded), its stamps are yours
+        if (c.id) later(3200, () => opened(c.id))
         setCard(c)
         setMode('receive')
         setPosted(null)
@@ -174,8 +206,9 @@ export default function App() {
         later(1700, () => { ctrl.doorTo = 0; ctrl.flagTo = 0 })
         later(2900, () => ctrl.show('writing'))
         return
-      } catch {
-        setNotice('That postcard link looks smudged, so here is a blank card instead.')
+      } catch (e) {
+        setNotice(e.code ? say(e.code) : 'That postcard link looks smudged, so here is a blank card instead.')
+        later(5000, () => setNotice(''))
       }
     }
     setMode('compose')
@@ -207,12 +240,25 @@ export default function App() {
     // once the curtains and the card have settled, get the stamp book's pictures ready in the background
     // and build the book itself, hidden, so opening it is instant
     const warm = setTimeout(() => { warmAlbum(); startTransition(() => setAlbumBuilt(true)) }, 4000)
-    // checking in: today's day stamp goes in your book
-    const checkin = setTimeout(() => announce(checkIn(), collected() === 1), 2200)
+    // checking in: the post office hands you the day stamps that are open where you are
+    const checkin = setTimeout(async () => {
+      const first = collected() === 0
+      try {
+        const me = await api('me', { body: { tz: tz() } })
+        mergeMail(me.mail); refreshMail()
+        announce(sync(me.stamps), first)
+      } catch { announce(checkIn(), collected() === 1) }
+    }, 2200)
     // and paint the post office in the background, so walking in is instant
     const office = setTimeout(() => { refreshMail(); warmMusic() }, 0)
+    // back/forward between /c/ cards (hash-only changes are hashchange's)
+    const pop = () => { if (location.pathname !== lastPath.current) route() }
     window.addEventListener('hashchange', route)
-    return () => { clearTimeout(cue); clearTimeout(warm); clearTimeout(checkin); clearTimeout(office); window.removeEventListener('hashchange', route) }
+    window.addEventListener('popstate', pop)
+    return () => {
+      clearTimeout(cue); clearTimeout(warm); clearTimeout(checkin); clearTimeout(office)
+      window.removeEventListener('hashchange', route); window.removeEventListener('popstate', pop)
+    }
   }, [staged, route, ctrl, refreshMail])
 
   // ---------- posting ----------
@@ -234,15 +280,34 @@ export default function App() {
     setBusy(true)
     setDrawer(false)
     field.current?.blur()
-    const code = await encodeCard(card)
     ctrl.show('writing')
+    // the box opens while the post office looks the card over
     ctrl.doorTo = 1
+    let sent = null
+    try {
+      sent = await api('cards', { body: {
+        nonce: crypto.randomUUID(), day: card.d, to: card.t, from: card.f, message: card.m,
+        stamps: card.s.filter(Boolean), parentId: typeof card.re === 'string' ? card.re : null, tz: tz(),
+      } })
+    } catch (e) {
+      // refused: the card stays in your hands with a note. Unreachable: it goes out as an old-style link.
+      if (e.code !== 'offline') {
+        ctrl.doorTo = 0
+        setBusy(false)
+        setNotice(say(e.code))
+        later(4500, () => setNotice(''))
+        return
+      }
+    }
+    const code = sent ? null : await encodeCard(card)
     later(350, () => { ctrl.flightTo = 1 })
     later(1850, () => {
       ctrl.doorTo = 0; ctrl.flagTo = 1
-      const earned = forPosting(card)
+      const earned = sent ? (sync(sent.stamps), sent.earned) : forPosting(card)
       if (earned.length) setBook((n) => n + 1)
-      setPosted({ code, link: `${location.href.split('#')[0]}#c-${code}`, earned })
+      setPosted(sent
+        ? { id: sent.id, link: `${location.origin}/c/${sent.id}`, earned }
+        : { code, link: `${location.href.split('#')[0]}#c-${code}`, earned })
       setCopied(false)
       setBusy(false)
     })
@@ -304,7 +369,7 @@ export default function App() {
     field.current?.blur()
     ctrl.setLifted(false)
     if (stationRef.current === 'desk') { ctrl.away = true; await sleep(380) }
-    if (mode === 'receive') history.replaceState(null, '', location.pathname + location.search)
+    if (mode === 'receive') { history.replaceState(null, '', '/' + location.search); lastPath.current = '/' }
     const out = m.leave()
     await sleep(200)
     await veil('cold', 1, 520)
@@ -332,7 +397,7 @@ export default function App() {
     const m = ctrl.mailroom
     if (!m || goingRef.current) return
     clearTimers()
-    if (mode === 'receive') { history.replaceState(null, '', location.pathname + location.search); setMode('compose'); setCard((c) => ({ ...BLANK, d: c.d })) }
+    if (mode === 'receive') { history.replaceState(null, '', '/' + location.search); lastPath.current = '/'; setMode('compose'); setCard((c) => ({ ...BLANK, d: c.d })) }
     if (day) setCard((c) => ({ ...c, d: day }))
     setPosted(null)
     m.setEnabled(false)
@@ -354,7 +419,7 @@ export default function App() {
     field.current?.blur()
     ctrl.setLifted(false)
     ctrl.away = true
-    if (mode === 'receive') history.replaceState(null, '', location.pathname + location.search)
+    if (mode === 'receive') { history.replaceState(null, '', '/' + location.search); lastPath.current = '/' }
     later(420, () => {
       if (mode === 'receive' || posted) { setMode('compose'); setPosted(null); setCard((c) => ({ ...BLANK, d: c.d })) }
       ctrl.flight = 0; ctrl.flightTo = 0; ctrl.zoom = 1
@@ -372,7 +437,7 @@ export default function App() {
     m.setSlot(String(item.d))
     setRoomFocus('incoming')
     toStation('desk')
-    if (location.hash === '#c-' + item.code) route(); else location.hash = 'c-' + item.code
+    goCard(item)
   }
   const openAlbumAt = (id) => { setAlbumFocus(id || null); history.replaceState(null, '', '#album'); setAlbum(true) }
   ctrl.onRoomAction = (kind, arg = {}) => {
@@ -409,6 +474,7 @@ export default function App() {
     return () => removeEventListener('keydown', key)
   })
   const unpost = () => {
+    if (posted?.id) api('cards?id=' + posted.id, { method: 'DELETE' }).catch(() => {})
     ctrl.doorTo = 1; ctrl.flagTo = 0
     later(250, () => { ctrl.flightTo = 0 })
     later(1700, () => { ctrl.doorTo = 0 })
@@ -419,8 +485,9 @@ export default function App() {
     try { await navigator.clipboard.writeText(posted.link); setCopied(true) } catch { input.select() }
   }
   const replyBack = () => {
-    setCard((c) => ({ ...BLANK, d: c.d, t: c.f, f: c.t, re: 1 }))
-    location.hash = ''
+    setCard((c) => ({ ...BLANK, d: c.d, t: c.f, f: c.t, re: c.id || 1 }))
+    history.pushState(null, '', '/' + location.search)
+    route()
   }
 
   const inRoom = place === 'mailroom' && station === 'room'
@@ -510,7 +577,7 @@ export default function App() {
             {posted.earned?.length > 0 && <p className="small earned">New in your stamp book: {posted.earned.map((id) => BOOK.find((b) => b.id === id).name).join(', ')}.</p>}
             <div className="link"><input readOnly value={posted.link} onFocus={(e) => e.target.select()} aria-label="Link to send" /><button className="btn" onClick={copy}>{copied ? 'Copied' : 'Copy link'}</button></div>
             <div className="row">
-              <button className="btn quiet" onClick={() => { location.hash = 'c-' + posted.code }}>Open it as them</button>
+              <button className="btn quiet" onClick={() => goCard(posted)}>Open it as them</button>
               <button className="btn quiet" onClick={unpost}>Take it back out</button>
             </div>
           </div>

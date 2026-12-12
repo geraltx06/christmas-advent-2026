@@ -18,8 +18,17 @@ export async function inbox() {
   return [{ code: await welcome, d: 1, from: WELCOME.f, at: 0, welcome: true }, ...list]
 }
 
-export function file(code, card) {
-  const list = read().filter((m) => m.code !== code)
-  list.unshift({ code, d: card.d, from: card.f || 'someone', at: Date.now() })
-  try { localStorage.setItem(KEY, JSON.stringify(list.slice(0, 48))) } catch { /* private mode: keep it for this visit only */ }
+// `key` is a link code (old long links) or a short card id from the server
+export function file(key, card) {
+  const list = read().filter((m) => (m.id || m.code) !== key)
+  list.unshift({ ...(card.id ? { id: key } : { code: key }), d: card.d, from: card.f || 'someone', at: Date.now() })
+  save(list)
 }
+// cards the server says are yours (opened on another visit, or replies sent straight to you)
+export function merge(mail) {
+  if (!mail?.length) return
+  const known = new Set(read().map((m) => m.id).filter(Boolean))
+  const fresh = mail.filter((m) => !known.has(m.id)).map((m) => ({ id: m.id, d: m.d, from: m.from, at: Date.parse(m.at) }))
+  save([...fresh, ...read()].sort((a, b) => b.at - a.at))
+}
+const save = (list) => { try { localStorage.setItem(KEY, JSON.stringify(list.slice(0, 48))) } catch { /* private mode: keep it for this visit only */ } }
