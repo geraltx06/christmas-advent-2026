@@ -5,6 +5,7 @@
 // browser just moves finished pixels. Pieces you can pick up (postcards, stamps...) are painted
 // separately as sprites, with their shadow left behind on the sheet, so they can lift off it.
 import { h, n1, paintSVG, cut, VIEW } from './paper'
+import { small, drop } from '../lib/device'
 
 const R = [VIEW.w / 2, VIEW.h / 2] // the design point at the centre of the screen at rest
 const MAX_DOLLY = 0.22 // how far the camera may walk in, in units of the back wall's depth
@@ -217,17 +218,19 @@ export function createRoom(root, { dprCap = 1.5, half = VIEW.w / 2, wallNear = 0
       if (TIMES) console.log(`[paint] ${L.id} ${Math.round(performance.now() - t0)}ms ${((c.width * c.height) / 1e6).toFixed(2)}Mpx`)
       L.canvas.width = c.width; L.canvas.height = c.height
       L.canvas.getContext('2d').drawImage(c, 0, 0)
+      drop(c)
     }
     const t1 = performance.now()
     await paintSprites(mine, dpr)
     if (TIMES) console.log(`[paint] sprites ${Math.round(performance.now() - t1)}ms`)
     if (mine === paintJob) painted()
   }
+  const spriteRes = (dpr) => (small ? dpr : Math.min(2.2, dpr * 1.5))
   // every sprite in one atlas, each in its own cell, so one image decode paints them all
   const paintSprites = async (mine, dpr) => {
     const list = [...sprites.values()]
     if (!list.length) return
-    const q = Math.min(2.2, dpr * 1.5) / dpr // a little extra resolution: they lift and get looked at closely
+    const q = spriteRes(dpr) / dpr // a little extra resolution: they lift and get looked at closely
     const scale = s * dpr * q, maxW = Math.floor(4000 / scale)
     let x = 0, y = 0, row = 0
     const atlas = h('svg', {})
@@ -249,6 +252,23 @@ export function createRoom(root, { dprCap = 1.5, half = VIEW.w / 2, wallNear = 0
       c.width = Math.max(1, Math.round(w * scale)); c.height = Math.max(1, Math.round(hh * scale))
       c.getContext('2d').drawImage(img, cx * scale, cy * scale, w * scale, hh * scale, 0, 0, c.width, c.height)
       sp.onPaint?.(c, scale)
+    }
+    drop(img)
+  }
+
+  // one sprite again, after its artwork changed. Resolves to a function that puts the new picture up,
+  // so the swap can wait for its cue.
+  const repaintSprite = async (id) => {
+    const sp = sprites.get(id)
+    if (!sp?.canvas || W === 1) return () => {} // not painted yet: the first paint will show it
+    const job = paintJob, dpr = Math.min(devicePixelRatio || 1, dprCap), k = (s * spriteRes(dpr)) / dpr
+    const g = sp.g.cloneNode(true), [, , w, hh] = sp.b
+    g.setAttribute('filter', cut({ ...sp.shadow, part: sp.own ? 'all' : 'body' }))
+    const img = await paintSVG(h('svg', {}, g), sp.b, w * k, hh * k, dpr)
+    return () => {
+      if (job !== paintJob) return // the whole room was repainted meanwhile, this sprite included
+      sp.canvas.width = img.width; sp.canvas.height = img.height
+      sp.canvas.getContext('2d').drawImage(img, 0, 0)
     }
   }
 
@@ -377,6 +397,7 @@ export function createRoom(root, { dprCap = 1.5, half = VIEW.w / 2, wallNear = 0
       return { left: x0, top: y0, width: x1 - x0, height: y1 - y0 }
     },
     repaint: () => paint(),
+    repaintSprite,
     destroy() {
       cancelAnimationFrame(raf); paintJob++; ro.disconnect()
       removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up)

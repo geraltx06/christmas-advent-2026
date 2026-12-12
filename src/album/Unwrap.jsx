@@ -1,15 +1,17 @@
 // A new stamp arrives as a present: it drops in, wiggles, the lid pops in a burst of gold stars,
-// snow and paper confetti, the stamp rises out glowing, then tucks itself into the stamp book.
+// snow and paper confetti, the stamp rises out glowing, then flies to its own frame on the Stamp
+// Registry's board (or into the corner stamp book when the board is out of view).
 // Tap anywhere to skip to the end.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import StampArt from './StampArt'
 import './unwrap.css'
 
-const HOLD = 3300 // from the drop until the stamp heads for the book
-const FLY = 750
+const HOLD = 3300 // from the drop until the stamp heads for the board
+const FLY = 900
+const calm = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 const seeded = (seed) => () => ((seed = (Math.imul(seed ^ (seed >>> 15), 2246822519) + 0x6d2b79f5) | 0) >>> 0) / 4294967296
 
-export default function Unwrap({ stamps, from, onDone }) {
+export default function Unwrap({ stamps, from, board, onDone }) {
   const [phase, setPhase] = useState('show')
   const root = useRef()
   const shown = stamps.slice(0, 3)
@@ -24,34 +26,41 @@ export default function Unwrap({ stamps, from, onDone }) {
     })
   }, [stamps.length])
 
-  // where the stamp book sits, so the stamps can fly into it
   useEffect(() => {
-    const book = document.querySelector('.book-btn .mini-book')
-    const el = root.current
-    if (book && el) {
-      const b = book.getBoundingClientRect()
-      el.style.setProperty('--fx', `${b.left + b.width / 2 - innerWidth / 2}px`)
-      el.style.setProperty('--fy', `${b.top + b.height / 2 - innerHeight / 2}px`)
-    }
     const t = setTimeout(() => setPhase('fly'), HOLD)
     return () => clearTimeout(t)
   }, [])
 
   useEffect(() => {
     if (phase !== 'fly') return
-    const t = setTimeout(() => {
+    const book = document.querySelector('.book-btn .mini-book')
+    const hung = board?.hangStamps(stamps.map((s) => s.id)).catch(() => null) // painted while the stamp is in the air
+    let toBook = false
+    const home = root.current.querySelector('.uw-stamps').getBoundingClientRect()
+    root.current.querySelectorAll('.uw-stamp').forEach((el, i) => {
+      const frame = board?.frameRect(shown[i].id), to = frame || book?.getBoundingClientRect()
+      if (!frame) toBook = true
+      const now = getComputedStyle(el), start = { transform: now.transform, opacity: now.opacity }
+      const end = calm || !to ? { transform: now.transform, opacity: 0 } : {
+        transform: `translate(${to.left + to.width / 2 - home.left - home.width / 2}px, ${to.top + to.height / 2 - home.top - home.height / 2}px) scale(${Math.min(to.width / home.width, to.height / home.height)})`,
+        opacity: frame ? 1 : 0.4,
+      }
+      el.animate([start, end], { duration: FLY, easing: 'cubic-bezier(.6, 0, .3, 1)', fill: 'forwards' })
+    })
+    const t = setTimeout(async () => {
+      (await hung)?.()
       // the book swallows it
-      document.querySelector('.book-btn .mini-book')?.animate(
+      if (toBook) book?.animate(
         [{ transform: 'scale(1)' }, { transform: 'scale(1.25, .85)' }, { transform: 'scale(.92, 1.08)' }, { transform: 'scale(1)' }],
         { duration: 420, easing: 'ease-out' })
       onDone()
     }, FLY)
     return () => clearTimeout(t)
-  }, [phase, onDone])
+  }, [phase, board, onDone]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div ref={root} className={`unwrap ${phase}`} onPointerDown={(e) => { e.stopPropagation(); setPhase('fly') }}
-      role="status" aria-label={`New in your stamp book: ${shown.map((s) => s.name).join(', ')}${from ? `, a gift from ${from}` : ''}`}>
+      role="status" aria-label={`New stamp for your collection: ${shown.map((s) => s.name).join(', ')}${from ? `, a gift from ${from}` : ''}`}>
       <div className="uw-glow" />
       <div className="uw-rays" />
       <div className="uw-gift">

@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { CARD, FIELDS, FIELD_KEYS, SLOTS, STOCK, RELIEF, drawStock, drawField, drawStampFace, drawPostmark, drawPlaceholderArt, zoneAt, image, WARMTH } from './lib/card'
 import { CARD_W as W, CARD_H as H, bend, bendZ, cardMaterial } from './lib/bend'
 import { stampImage } from './album/stampImage'
+import { small } from './lib/device'
 
 // Landscape card, 16:9 like the design. One unit = 2000 design px; card is 1.6 x 0.9.
 export { W, H }
@@ -56,6 +57,14 @@ function tex(source, gl, { color = true } = {}) {
   t.anisotropy = Math.min(16, gl.capabilities.getMaxAnisotropy())
   t.needsUpdate = true
   return t
+}
+// the card's printed sides are drawn at full design size, or half of it on phones (still finer than the screen)
+const K = small ? 0.5 : 1
+const fit = (img) => {
+  if (!small || img.naturalWidth <= CARD.w * K) return img
+  const c = canvas(CARD.w * K, Math.round((img.naturalHeight * CARD.w * K) / img.naturalWidth))
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
+  return c
 }
 const canvas = (w = 2, h = 2) => Object.assign(document.createElement('canvas'), { width: w, height: h })
 
@@ -175,7 +184,7 @@ export default function Postcard({ card, day, ctrl, fontsReady, editing, editabl
   }), [])
 
   const T_ = useMemo(() => {
-    const writing = canvas(CARD.w, CARD.h)
+    const writing = canvas(CARD.w * K, CARD.h * K)
     const art = canvas(1600, 900)
     const fields = Object.fromEntries(FIELD_KEYS.map((k) => {
       const c = canvas(FIELDS[k].box[2] - FIELDS[k].box[0], FIELDS[k].box[3] - FIELDS[k].box[1])
@@ -220,6 +229,7 @@ export default function Postcard({ card, day, ctrl, fontsReady, editing, editabl
     stock.ready.then(() => {
       if (!live) return
       const ctx = T_.writingCanvas.getContext('2d')
+      ctx.setTransform(K, 0, 0, K, 0, 0)
       drawStock(ctx, stock)
       drawPostmark(ctx, day)
       T_.writing.needsUpdate = true
@@ -235,7 +245,7 @@ export default function Postcard({ card, day, ctrl, fontsReady, editing, editabl
     const paint = (img) => {
       if (!img) drawPlaceholderArt(T_.artCanvas.getContext('2d'), day)
       const old = mats.art.map
-      mats.art.map = tex(img || T_.artCanvas, gl)
+      mats.art.map = tex(img ? fit(img) : T_.artCanvas, gl)
       if (old !== T_.art) old.dispose()
       setReady((r) => ({ ...r, art: true }))
     }

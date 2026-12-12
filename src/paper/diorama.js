@@ -3,6 +3,7 @@
 import { createDefs, createPaperLayer, rasterize, h, seeded, cut, piece, poly, C, VIEW } from './paper'
 import * as O from './objects'
 import { createTheatre } from './theatre'
+import { small, drop } from '../lib/device'
 import './fonts'
 
 // [id, parallax]: how strongly each layer follows the pointer
@@ -145,8 +146,10 @@ export function createDiorama(root, { parallax = true } = {}) {
   theatre.build(root.clientWidth || innerWidth, root.clientHeight || innerHeight)
 
   // size, the slice mapping from the 1600x900 design onto it, and painting the layers at that size
-  let W = 1, H = 1, job = 0, timer = 0, painted
-  const ready = new Promise((r) => { painted = r })
+  let W = 1, H = 1, job = 0, timer = 0, painted, ready
+  const fresh = () => { ready = new Promise((r) => { painted = r }) }
+  fresh()
+  let scenery = true // the village itself; on phones it's only painted while you're out in it
   const paint = async () => {
     const mine = ++job, dpr = Math.min(devicePixelRatio || 1, 1.5)
     const s = Math.max(W / VIEW.w, H / VIEW.h), ox = (W - VIEW.w * s) / 2, oy = (H - VIEW.h * s) / 2
@@ -155,11 +158,11 @@ export function createDiorama(root, { parallax = true } = {}) {
     // the theatre first, so the valance is up before anything behind the closed curtains
     for (const L of new Set([theatre, theatre.drapes, ...layers.values()])) {
       if (mine !== job) return // a newer resize took over
-      if (!L.canvas) continue
+      if (!L.canvas || (!scenery && L !== theatre && L !== theatre.drapes)) continue
       const full = !!L.full
       await rasterize(L, full ? [0, 0, W, H] : box, full ? W : W + 2 * BLEED, full ? H : H + 2 * BLEED, dpr)
     }
-    painted()
+    if (scenery && mine === job) painted()
   }
   const ro = new ResizeObserver(([e]) => {
     W = e.contentRect.width; H = e.contentRect.height
@@ -206,7 +209,9 @@ export function createDiorama(root, { parallax = true } = {}) {
   const last = { door: -1, flag: -1 }
   const api = {
     layers,
-    ready, // resolves once every layer has been painted
+    get ready() { return ready }, // resolves once every layer has been painted
+    // get the village painted if it was let go; resolves when it's ready to show
+    prepare() { if (!scenery) { scenery = true; paint() } return ready },
     open: () => theatre.open(), // draw the curtains back
     // pieces live in each layer's SVG; after moving or recolouring one, call redraw()
     find: (name) => [...layers.values()].map((L) => L.svg.querySelector(`[data-name="${name}"]`)).find(Boolean),
@@ -246,7 +251,18 @@ export function createDiorama(root, { parallax = true } = {}) {
       })
     },
     // hide the village (but not the theatre) while you are inside
-    setShown(v) { for (const L of layers.values()) if (L !== theatre) L.el.style.visibility = v ? '' : 'hidden'; setParallaxListening(v) },
+    setShown(v) {
+      for (const L of layers.values()) if (L !== theatre) L.el.style.visibility = v ? '' : 'hidden'
+      setParallaxListening(v)
+      if (v) api.prepare()
+      else if (small && scenery) {
+        scenery = false
+        job++
+        for (const L of layers.values()) if (L !== theatre && L.canvas) drop(L.canvas)
+        fresh()
+        if (W > 1) paint() // (the theatre may have been waiting its turn in the paint we just stopped)
+      }
+    },
     theatreEl: theatre.el,
     hitMailbox(px, py) {
       const [x0, y0, x1, y1] = mailbox.bounds, a = toScreen(MAILBOX.x + x0, MAILBOX.y + y0), b = toScreen(MAILBOX.x + x1, MAILBOX.y + y1)

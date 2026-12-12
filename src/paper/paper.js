@@ -1,6 +1,7 @@
 // Paper-cut building blocks: dyed-paper colours, an SVG element helper, cut paths,
 // the shared defs (grain, glows, cut-paper shadow filters) and the layer container.
 
+import { drop } from '../lib/device'
 export const NS = 'http://www.w3.org/2000/svg'
 export const VIEW = { w: 1600, h: 900 } // every scene layer shares this viewBox
 
@@ -276,6 +277,7 @@ export async function rasterize(L, box, wpx, hpx, dpr, prepare) {
   // swap in one go so a resize never shows a half-drawn layer
   L.canvas.width = c.width; L.canvas.height = c.height
   L.canvas.getContext('2d').drawImage(c, 0, 0)
+  drop(c)
 }
 
 // a small repeatable random source, so the same seed always cuts the same paper

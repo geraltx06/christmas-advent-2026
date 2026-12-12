@@ -2,6 +2,7 @@ import { startTransition, useCallback, useEffect, useMemo, useRef, useState } fr
 import Stage from './Stage'
 import StampBook, { warmAlbum } from './album/StampBook'
 import { createControls } from './lib/controls'
+import { small } from './lib/device'
 import { DAYS } from './lib/days'
 import { encodeCard, decodeCard } from './lib/share'
 import { inbox as readInbox, file as fileMail, merge as mergeMail } from './lib/inbox'
@@ -240,7 +241,8 @@ export default function App() {
     const cue = setTimeout(() => { ctrl.held = false; route() }, ctrl.diorama ? 900 : 0)
     // once the curtains and the card have settled, get the stamp book's pictures ready in the background
     // and build the book itself, hidden, so opening it is instant
-    const warm = setTimeout(() => { warmAlbum(); startTransition(() => setAlbumBuilt(true)) }, 4000)
+    // (not on phones: it waits until it's opened, to save memory)
+    const warm = setTimeout(() => { if (!small) { warmAlbum(); startTransition(() => setAlbumBuilt(true)) } }, 4000)
     // checking in: the post office hands you the day stamps that are open where you are
     const checkin = setTimeout(async () => {
       try {
@@ -373,7 +375,7 @@ export default function App() {
     const out = m.leave()
     await sleep(200)
     await veil('cold', 1, 520)
-    await Promise.all([out, d.ready])
+    await Promise.all([out, d.prepare()])
     m.hide()
     d.setShown(true)
     await d.push(2.4, 0)
@@ -584,7 +586,7 @@ export default function App() {
           hint && <p className="hint floating warn">{hint}</p>
         )}
       </Stage>
-      {unwraps[0] && <Unwrap key={unwraps[0].key} stamps={unwraps[0].stamps} from={unwraps[0].from} onDone={unwrapped} />}
+      {unwraps[0] && <Unwrap key={unwraps[0].key} stamps={unwraps[0].stamps} from={unwraps[0].from} board={ctrl.mailroom} onDone={unwrapped} />}
       {(album || albumBuilt) && <StampBook key={collected()} open={album} onClose={closeAlbum} focus={album ? albumFocus : null} />}
     </div>
   )

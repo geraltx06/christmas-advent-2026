@@ -4,6 +4,7 @@
 // never parsed as markup.
 
 import { SLOTS as BOOK } from '../album/stamps'
+import { small } from './device'
 
 export const CARD = { w: 3200, h: 1800 }
 
@@ -85,7 +86,7 @@ function perforated(ctx, x, y, w, h, r) {
 // stamps; each stamp gets the same layer clipped to itself, so the ink runs on unbroken from card
 // to stamp, and a peeled stamp takes its share of the ink with it.
 const INK_BOX = [100, 240, 1200, 700]
-const INK_K = 2
+const INK_K = small ? 1 : 2
 const SEAL = { x: 330, y: 450, r: 132 }
 const INK_COLOR = 'rgba(30, 36, 72, 0.66)'
 const inks = {}

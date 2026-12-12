@@ -27,6 +27,16 @@
 .room-sprite.hover-ring > canvas, .room-sprite.hover-swing > canvas { transform-origin: 50% 6% }
 .room-sprite.ringing > canvas { animation: bell-ring 1.2s cubic-bezier(.3, .7, .4, 1) }
 .room-sprite.gulp > canvas { animation: gulp .55s ease-out }
+/* a new stamp pressed into its frame: a little squash and a gold glow that fades */
+.room-sprite.landed { z-index: 1 }
+.room-sprite.landed > canvas { animation: stamp-land 1.5s ease-out }
+@keyframes stamp-land {
+  0% { transform: scale(1); filter: drop-shadow(0 0 0 rgba(255, 214, 130, 0)) }
+  9% { transform: scale(.86); filter: drop-shadow(0 0 6px rgba(255, 214, 130, 1)) }
+  22% { transform: scale(1.18); filter: drop-shadow(0 0 10px rgba(255, 214, 130, 1)) }
+  36% { transform: scale(1) }
+  100% { transform: scale(1); filter: drop-shadow(0 0 0 rgba(255, 214, 130, 0)) }
+}
 .room[data-hot="dispatch"] .hover-swing > canvas { animation: sign-swing 1.8s ease-in-out }
 @keyframes bell-sway { 0%, 100% { transform: rotate(0) } 30% { transform: rotate(6deg) } 70% { transform: rotate(-5deg) } }
 @keyframes bell-ring { 0% { transform: rotate(0) } 12% { transform: rotate(22deg) } 28% { transform: rotate(-18deg) } 44% { transform: rotate(12deg) }
@@ -91,4 +101,5 @@
 @media (prefers-reduced-motion: reduce) {
   .snow::before, .flame, .lantern-glow, .twinkle, .steam::before, .steam::after { animation: none }
   .room-sprite > canvas { transition: none }
+  .room-sprite.landed > canvas { animation: none }
 }

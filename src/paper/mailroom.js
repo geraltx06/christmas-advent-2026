@@ -249,6 +249,11 @@ export function createMailroom(root, { onAction } = {}) {
   ground(0.37)
 
   // ---------- art that has to be fetched or rendered first ----------
+  // a collected stamp's artwork, fitted to its frame
+  const mount = (sp, svg) => {
+    Object.entries({ x: 0, y: 0, width: n1(sp.box[0]), height: n1(sp.box[1]), viewBox: '0 0 120 150' }).forEach(([k, v]) => svg.setAttribute(k, v))
+    sp.g.firstChild.replaceChildren(svg)
+  }
   const art = (async () => {
     const svgs = await stampSVGs(SLOTS)
     const ghosts = motifs(SLOTS.map((s) => [s.motif, '#c9b48a', '#c9b48a']))
@@ -256,9 +261,7 @@ export function createMailroom(root, { onAction } = {}) {
       const s = sp.slot, [w, hh] = sp.box
       const holder = sp.g.firstChild
       if (s.got) {
-        const svg = svgs.get(s.id)
-        Object.entries({ x: 0, y: 0, width: n1(w), height: n1(hh), viewBox: '0 0 120 150' }).forEach(([k, v]) => svg.setAttribute(k, v))
-        holder.append(svg)
+        mount(sp, svgs.get(s.id))
       } else {
         // a faded pencil outline where the stamp will go
         holder.append(h('svg', { x: 0, y: 0, width: n1(w), height: n1(hh), viewBox: '0 0 120 150' },
@@ -372,6 +375,28 @@ export function createMailroom(root, { onAction } = {}) {
     get inbox() { return inbox },
     // the postcard's way in and out (the app's flight code reads these like the village mailbox)
     setSlot(target) { slotTarget = target },
+    // where a stamp's frame is on screen, or null if you can't see it from here
+    frameRect(id) {
+      const i = SLOTS.findIndex((s) => s.id === id)
+      if (i < 0 || !el.classList.contains('shown')) return null
+      const [x, y, w, hh] = reg.slots[i], [x0, y0] = room.toScreen(x, y, 0.96), [x1, y1] = room.toScreen(x + w, y + hh, 0.96), [W, H] = room.size, o = el.getBoundingClientRect()
+      return x0 < 0 || y0 < 0 || x1 > W || y1 > H ? null : { left: x0 + o.left, top: y0 + o.top, width: x1 - x0, height: y1 - y0 }
+    },
+    // put newly collected stamps behind the glass. Resolves once they're painted, to a function that
+    // shows them (the stamp flying in calls it as it lands).
+    async hangStamps(ids) {
+      await art
+      const sps = stampSprites.filter((sp) => ids.includes(sp.slot.id)), svgs = await stampSVGs(sps.map((sp) => sp.slot))
+      const shows = await Promise.all(sps.map((sp) => { mount(sp, svgs.get(sp.slot.id)); return room.repaintSprite(sp.id) }))
+      return () => sps.forEach((sp, i) => {
+        shows[i]()
+        sp.hover = 'lift'; sp.label = `${sp.slot.name} stamp`
+        if (!sp.el) return
+        sp.el.classList.replace('hover-ghost', 'hover-lift')
+        sp.el.setAttribute('aria-label', sp.label)
+        sp.el.classList.remove('landed'); void sp.el.offsetWidth; sp.el.classList.add('landed')
+      })
+    },
     setPlaying(v) { vinyl.classList.toggle('spinning', v); juke.el?.setAttribute('aria-label', v ? 'Pause the music' : 'Play the music') },
     mailboxSlot: slotPoint,
     slotEuler: () => (slotTarget === 'postbox' ? [-0.1, 0.15, 0] : [0, 0, 0]),
