@@ -14,9 +14,9 @@
     "@fontsource/courier-prime": "^5.3.1",
     "@fontsource/fraunces": "^5.1.0",
     "@fontsource/instrument-sans": "^5.1.0",
+    "@fontsource/instrument-serif": "^5.3.1",
     "@react-three/drei": "^9.117.3",
     "@react-three/fiber": "^8.17.10",
-    "@react-three/postprocessing": "^2.16.3",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "three": "^0.170.0"

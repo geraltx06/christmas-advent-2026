@@ -22,6 +22,12 @@ export default function Diorama({ ctrl }) {
     root.insertBefore(veil, d.theatreEl)
     ctrl.mailroom = m
     ctrl.veil = veil
+    // every visit opens in the post office; the village waits behind its door
+    d.setShown(false)
+    ctrl.scene = m
+    ctrl.away = true
+    m.setSlot('postbox')
+    m.start()
     return () => { m.destroy(); d.destroy(); ctrl.diorama = null; ctrl.mailroom = null; ctrl.scene = null }
   }, [ctrl])
   return <div ref={ref} />

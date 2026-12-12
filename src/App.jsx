@@ -1,32 +1,34 @@
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Stage from './Stage'
-import { PAPER } from './lib/scene'
 import StampBook, { warmAlbum } from './album/StampBook'
 import { createControls } from './lib/controls'
 import { DAYS } from './lib/days'
 import { encodeCard, decodeCard } from './lib/share'
 import { inbox as readInbox, file as fileMail } from './lib/inbox'
-import { collected } from './album/stamps'
+import { collected, SLOTS as BOOK } from './album/stamps'
+import StampArt from './album/StampArt'
+import { checkIn, forPosting } from './lib/collection'
 import { AREAS } from './paper/mailroom'
-import { DEFAULT_STAMPS, messageFits } from './lib/card'
+import { hasMusic, warmMusic, toggleMusic } from './lib/music'
+import { NO_STAMPS, messageFits } from './lib/card'
 
-// t: for, m: message, f: sent by, s: stamps in the three slots ('0' = empty, 'c' = the cat).
+// t: for, m: message, f: sent by, s: the stamp-book ids stuck in the three slots (null = empty).
+// re: this card answers one you got (not in the link; it earns the "Write back" stamp).
 // k/ti/b/n are the old polaroid's film or song pick, kept in links but not on the new card.
 const startDay = () => Math.min(12, Math.max(1, Number(new URLSearchParams(location.search).get('day')) || 1))
-const BLANK = { d: 1, t: '', f: '', m: '', s: DEFAULT_STAMPS, k: 'movie', ti: '', b: '', n: '' }
+const BLANK = { d: 1, t: '', f: '', m: '', s: NO_STAMPS, k: 'movie', ti: '', b: '', n: '' }
 // the message limit is from the design ("around 100 characters"); the lines fit about twice that
 const LIMIT = { t: 24, f: 24, m: 100 }
 // Tab walks the card like you would with a pen
 const ORDER = ['t', 'm', 'f']
-const coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const easeIn = (t) => t * t * t, easeOut = (t) => 1 - (1 - t) ** 3
 // what each department of the post office says when you look closer
 const DEPT = {
-  gallery: { line: () => 'A postcard for each of the twelve days. Tap one to write on it.', cta: 'Write today\'s card' },
-  registry: { line: () => `${collected()} of 36 stamps collected. Tap a stamp to see it in your book.`, cta: 'Open the stamp book' },
-  dispatch: { line: () => 'Write your card here, then pop it in the red post box.', cta: 'Write a postcard' },
-  incoming: { line: (n) => (n > 1 ? `${n} postcards are waiting in the pigeonholes.` : 'A letter is waiting in hole 1. Cards people send you are filed here by day.'), cta: 'Open the newest' },
+  gallery: { line: () => 'A postcard for each of the twelve days.', cta: 'Write today\'s card' },
+  registry: { line: () => `${collected()} of 36 stamps.`, cta: 'Open the stamp book' },
+  dispatch: { line: () => '', cta: 'Write a postcard' },
+  incoming: { line: (n) => (n > 1 ? `${n} postcards are waiting in the pigeonholes.` : 'A letter is waiting.'), cta: 'Open the newest' },
 }
 
 export default function App() {
@@ -40,17 +42,20 @@ export default function App() {
   const [copied, setCopied] = useState(false)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
+  const [gift, setGift] = useState('') // news of a stamp you just collected
+  const [drawer, setDrawer] = useState(false) // your stamps, to pick one for the card
+  const [, setBook] = useState(0) // bumped when the collection changes, so the book redraws
   const [albumBuilt, setAlbumBuilt] = useState(false)
   const [album, setAlbum] = useState(() => location.hash === '#album' || import.meta.env.VITE_OPEN_ALBUM === '1')
   const [albumFocus, setAlbumFocus] = useState(null)
   // where you are: the village (card in hand, mailbox outside) or inside the post office, either
   // looking around ('room') or at the desk with a card in hand ('desk')
-  const [place, setPlace] = useState('village')
+  const [place, setPlace] = useState('mailroom')
   const [station, setStation] = useState('room')
   const [roomFocus, setRoomFocus] = useState(null)
   const [going, setGoing] = useState(false)
   const [mail, setMail] = useState([])
-  const placeRef = useRef('village')
+  const placeRef = useRef('mailroom')
   const stationRef = useRef('room')
   const goingRef = useRef(false)
   const field = useRef()
@@ -64,7 +69,7 @@ export default function App() {
 
   useEffect(() => {
     const load = Promise.all([
-      document.fonts.load('400 55px "Coming Soon"'), document.fonts.load('400 55px "Courier Prime"'),
+      document.fonts.load('400 55px Doodle'), document.fonts.load('400 55px "Courier Prime"'),
       document.fonts.load('600 60px Fraunces'), document.fonts.load('italic 400 30px Fraunces'),
     ])
     Promise.race([load, new Promise((r) => setTimeout(r, 2500))]).then(() => setFontsReady(true))
@@ -107,14 +112,24 @@ export default function App() {
     ctrl.editing = null
     setEditing(null)
   }
-  // stamps: tap the empty corner to stick one on (up to three), tap a stamp to peel it off.
-  // A card always keeps at least one.
-  const setSlot = (s, i, v) => s.slice(0, i) + v + s.slice(i + 1)
-  const stick = () => setCard((c) => {
-    const i = c.s.indexOf('0')
-    return i < 0 ? c : { ...c, s: setSlot(c.s, i, 'c') }
-  })
-  const peel = (i) => setCard((c) => (c.s.replace(/0/g, '').length > 1 ? { ...c, s: setSlot(c.s, i, '0') } : c))
+  // stamps: tap the stamp corner to pick one of yours to stick on (up to three, each stamp once),
+  // tap a stamp to peel it off again. A card needs at least one to be posted.
+  const stick = () => { if (card.s.includes(null)) setDrawer(true) }
+  const stickOn = (id) => {
+    setCard((c) => {
+      const i = c.s.indexOf(null)
+      return i < 0 || c.s.includes(id) ? c : { ...c, s: c.s.map((x, j) => (j === i ? id : x)) }
+    })
+    setDrawer(false)
+  }
+  const peel = (i) => setCard((c) => ({ ...c, s: c.s.map((x, j) => (j === i ? null : x)) }))
+  const announce = (ids, first) => {
+    if (!ids.length) return
+    setBook((n) => n + 1)
+    const names = ids.map((id) => BOOK.find((b) => b.id === id).name).join(', ')
+    setGift(first ? `Your first stamp: ${names}.` : `New in your stamp book: ${names}.`)
+    setTimeout(() => setGift(''), 7000)
+  }
 
   // ---------- routes ----------
   const refreshMail = useCallback(async () => {
@@ -142,6 +157,12 @@ export default function App() {
         ctrl.ry = 0; ctrl.ty = 0; ctrl.y = 0; ctrl.vp = 0; ctrl.zoom = 1.22
         ctrl.flight = 1; ctrl.flightTo = 1
         if (inside) {
+          // opened a link from the room: walk to the desk, the card comes out of its pigeonhole
+          if (stationRef.current !== 'desk') {
+            const m = ctrl.mailroom
+            m.setEnabled(false); m.setSlot(String(c.d)); setRoomFocus('incoming')
+            toStation('desk'); m.station('desk', 800)
+          }
           // it slides out of its pigeonhole, art side first, then turns to show the note
           later(300, () => { ctrl.flightTo = 0 })
           later(2300, () => ctrl.show('writing'))
@@ -170,7 +191,7 @@ export default function App() {
   useEffect(() => {
     if (!fontsReady) return
     let live = true
-    Promise.race([Promise.all([ctrl.diorama?.ready, ctrl.cardReady]), new Promise((r) => setTimeout(r, 8000))])
+    Promise.race([Promise.all([(ctrl.mailroom || ctrl.diorama)?.ready, ctrl.cardReady]), new Promise((r) => setTimeout(r, 8000))])
       .then(() => requestAnimationFrame(() => requestAnimationFrame(() => live && setStaged(true))))
     return () => { live = false }
   }, [fontsReady, ctrl])
@@ -178,15 +199,20 @@ export default function App() {
   useEffect(() => {
     if (!staged) return
     ctrl.diorama?.open()
+    // the post office is where every visit begins: step in as the curtains draw back
+    const m = ctrl.mailroom
+    if (placeRef.current === 'mailroom' && m) { m.enter().then(() => m.setEnabled(stationRef.current === 'room')) }
     // the card comes on once the curtains are well on their way
     const cue = setTimeout(() => { ctrl.held = false; route() }, ctrl.diorama ? 900 : 0)
     // once the curtains and the card have settled, get the stamp book's pictures ready in the background
     // and build the book itself, hidden, so opening it is instant
     const warm = setTimeout(() => { warmAlbum(); startTransition(() => setAlbumBuilt(true)) }, 4000)
+    // checking in: today's day stamp goes in your book
+    const checkin = setTimeout(() => announce(checkIn(), collected() === 1), 2200)
     // and paint the post office in the background, so walking in is instant
-    const office = setTimeout(() => { ctrl.mailroom?.start(); refreshMail() }, 2600)
+    const office = setTimeout(() => { refreshMail(); warmMusic() }, 0)
     window.addEventListener('hashchange', route)
-    return () => { clearTimeout(cue); clearTimeout(warm); clearTimeout(office); window.removeEventListener('hashchange', route) }
+    return () => { clearTimeout(cue); clearTimeout(warm); clearTimeout(checkin); clearTimeout(office); window.removeEventListener('hashchange', route) }
   }, [staged, route, ctrl, refreshMail])
 
   // ---------- posting ----------
@@ -199,7 +225,14 @@ export default function App() {
       ctrl.show('writing')
       return
     }
+    if (!card.s.some(Boolean)) {
+      setNotice('It needs a stamp first: tap the stamp corner of the card.')
+      later(3200, () => setNotice(''))
+      ctrl.show('writing')
+      return
+    }
     setBusy(true)
+    setDrawer(false)
     field.current?.blur()
     const code = await encodeCard(card)
     ctrl.show('writing')
@@ -207,7 +240,9 @@ export default function App() {
     later(350, () => { ctrl.flightTo = 1 })
     later(1850, () => {
       ctrl.doorTo = 0; ctrl.flagTo = 1
-      setPosted({ code, link: `${location.href.split('#')[0]}#c-${code}` })
+      const earned = forPosting(card)
+      if (earned.length) setBook((n) => n + 1)
+      setPosted({ code, link: `${location.href.split('#')[0]}#c-${code}`, earned })
       setCopied(false)
       setBusy(false)
     })
@@ -273,7 +308,7 @@ export default function App() {
     const out = m.leave()
     await sleep(200)
     await veil('cold', 1, 520)
-    await out
+    await Promise.all([out, d.ready])
     m.hide()
     d.setShown(true)
     await d.push(2.4, 0)
@@ -344,6 +379,10 @@ export default function App() {
     if (goingRef.current) return
     if (kind === 'focus') return setRoomFocus(arg.id)
     if (kind === 'leave') return leave()
+    if (kind === 'music') {
+      if (!hasMusic) { setNotice('The record player is waiting for its playlist.'); later(3200, () => setNotice('')); return }
+      return toggleMusic().then((on) => ctrl.mailroom?.setPlaying(on))
+    }
     if (kind === 'compose') return atDesk({ day: arg.day })
     if (kind === 'stamp') return openAlbumAt(arg.id)
     if (kind === 'album') return openAlbumAt(null)
@@ -362,7 +401,8 @@ export default function App() {
     const key = (e) => {
       // (an Escape that just ended writing on the card belongs to the card)
       if (e.key !== 'Escape' || album || editingRef.current || e.target.closest?.('textarea, input')) return
-      if (station === 'desk' && !ctrl.lifted) putDown()
+      if (drawer) setDrawer(false)
+      else if (station === 'desk' && !ctrl.lifted) putDown()
       else if (station === 'room' && roomFocus) lookAt(null)
     }
     addEventListener('keydown', key)
@@ -379,19 +419,15 @@ export default function App() {
     try { await navigator.clipboard.writeText(posted.link); setCopied(true) } catch { input.select() }
   }
   const replyBack = () => {
-    setCard((c) => ({ ...BLANK, d: c.d, t: c.f, f: c.t }))
+    setCard((c) => ({ ...BLANK, d: c.d, t: c.f, f: c.t, re: 1 }))
     location.hash = ''
   }
 
   const inRoom = place === 'mailroom' && station === 'room'
-  const hint = !staged ? 'Warming up the post office…'
-    : going ? null
-    : place === 'mailroom' && station === 'desk' && !posted && !notice && !editing && mode === 'compose'
-      ? 'Tap the card to write on it · tap a stamp to peel it off · tap the red post box to post it'
-    : posted ? null
-    : notice ? notice
-    : editing ? (coarse ? 'Writing on the card. Tap anywhere else when you are done.' : 'Writing on the card · Tab for the next line · Esc when done')
-    : 'Tap the card to write on it · tap a stamp to peel it off · drag to turn it · tap the mailbox to post'
+  const msg = notice || gift
+  const hint = staged && !going && !posted ? msg : null
+  const mine = BOOK.filter((b) => b.got)
+  const canStamp = drawer && staged && !going && !inRoom && mode === 'compose' && !posted
 
   const openAlbum = () => openAlbumAt(null)
   const closeAlbum = () => { history.replaceState(null, '', location.pathname + location.search); setAlbum(false) }
@@ -401,23 +437,14 @@ export default function App() {
       <Stage ctrl={ctrl} paused={album || (inRoom && !going)} cardHidden={inRoom && !going} card={card} day={day} fontsReady={fontsReady}
         editing={editing} editable={mode === 'compose' && !posted}
         onField={startEditing} onStick={stick} onPeel={peel}>
-        <div className="brand">
-          <span className="mark">Twelve Days</span>
-          <span className="sub">{place === 'mailroom' && station === 'room' ? 'The post office · Christmas Eve' : `Day ${day.n} · ${day.line}`}</span>
-        </div>
         {place === 'mailroom' && station === 'desk' && !going && (
-          <button className="back-btn" onClick={putDown} onPointerDown={(e) => e.stopPropagation()}>
-            <span aria-hidden="true">←</span> {mode === 'receive' ? 'Put it in the pigeonhole' : 'Put the card down'}
-          </button>
+          <button className="back-btn" onClick={putDown} onPointerDown={(e) => e.stopPropagation()}
+            aria-label={mode === 'receive' ? 'Put it in the pigeonhole' : 'Put the card down'}>←</button>
         )}
-        {!PAPER && <p className="credit">
-          <a href="https://sketchfab.com/3d-models/wooden-christmas-tree-decoration-with-lights-c59b8862339f45a29162049af7856c3d" target="_blank" rel="noopener">Wooden tree</a> by kons127,{' '}
-          <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>
-        </p>}
 
-        {!album && (
+        {!album && staged && (
           <div className="corner-btns">
-            {staged && (place === 'village' ? (
+            {(place === 'village' ? (
               <button className="place-btn" onClick={enter} disabled={going} onPointerDown={(e) => e.stopPropagation()} aria-label="Go into the post office">
                 <span className="mini-house" aria-hidden="true" />
                 <span>Post office</span>
@@ -435,11 +462,11 @@ export default function App() {
           </div>
         )}
 
-        {inRoom && !going && (roomFocus ? (
+        {inRoom && staged && !going && (roomFocus ? (
           <div className="dept-slip" key={roomFocus} onPointerDown={(e) => e.stopPropagation()}>
             <button className="x" onClick={() => lookAt(null)} aria-label="Step back">×</button>
             <p className="t">{AREAS[roomFocus].label}</p>
-            <p className="l">{DEPT[roomFocus].line(mail.length)}</p>
+            {DEPT[roomFocus].line(mail.length) && <p className="l">{DEPT[roomFocus].line(mail.length)}</p>}
             <button className="btn" onClick={() => ctrl.onRoomAction('open', { id: roomFocus })}>{DEPT[roomFocus].cta}</button>
           </div>
         ) : (
@@ -460,23 +487,38 @@ export default function App() {
               <button className="btn quiet" onClick={() => ctrl.flip()}>Turn it over</button>
               <button className="btn" onClick={replyBack}>Send one back</button>
             </div>
-            <p className="hint">Drag to turn it in your hands.</p>
           </div>
-        ) : inRoom ? null : posted ? (
+        ) : inRoom ? null : canStamp ? (
+          <div className="dept-slip stamp-drawer" role="dialog" aria-label="Your stamps" onPointerDown={(e) => e.stopPropagation()}>
+            <button className="x" onClick={() => setDrawer(false)} aria-label="Close">×</button>
+            <p className="t">Your stamps</p>
+            <div className="tray">
+              {mine.map((b) => {
+                const on = card.s.includes(b.id)
+                return (
+                  <button key={b.id} className="pick" disabled={on} onClick={() => stickOn(b.id)} aria-label={on ? `${b.name}, already on the card` : `Stick on ${b.name}`}>
+                    <span className="art"><StampArt stamp={b} id={`pick-${b.id}`} /></span>
+                    {on ? 'On the card' : b.short}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        ) : posted ? (
           <div className="slip">
             <p className="done">{place === 'mailroom' ? 'Posted. It is in the red box.' : 'Posted. The flag is up.'}</p>
+            {posted.earned?.length > 0 && <p className="small earned">New in your stamp book: {posted.earned.map((id) => BOOK.find((b) => b.id === id).name).join(', ')}.</p>}
             <div className="link"><input readOnly value={posted.link} onFocus={(e) => e.target.select()} aria-label="Link to send" /><button className="btn" onClick={copy}>{copied ? 'Copied' : 'Copy link'}</button></div>
             <div className="row">
               <button className="btn quiet" onClick={() => { location.hash = 'c-' + posted.code }}>Open it as them</button>
               <button className="btn quiet" onClick={unpost}>Take it back out</button>
             </div>
-            <p className="small">In this preview the link only opens here. It becomes a real address once the site is hosted.</p>
           </div>
         ) : (
-          hint && <p className={`hint floating ${notice ? 'warn' : ''}`}>{hint}</p>
+          hint && <p className={`hint floating ${notice ? 'warn' : gift && hint === gift ? 'gift' : ''}`}>{hint}</p>
         )}
       </Stage>
-      {(album || albumBuilt) && <StampBook open={album} onClose={closeAlbum} focus={album ? albumFocus : null} />}
+      {(album || albumBuilt) && <StampBook key={collected()} open={album} onClose={closeAlbum} focus={album ? albumFocus : null} />}
     </div>
   )
 }

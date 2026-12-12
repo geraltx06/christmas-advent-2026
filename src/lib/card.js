@@ -3,10 +3,12 @@
 // against the mock pixel for pixel. Everything the sender types is drawn with fillText, so it is
 // never parsed as markup.
 
+import { SLOTS as BOOK } from '../album/stamps'
+
 export const CARD = { w: 3200, h: 1800 }
 
 // Fonts. Stand-ins until the design's own fonts are known: swap the family names here.
-export const HAND = '"Coming Soon", "Comic Sans MS", cursive'
+export const HAND = 'Doodle, "Coming Soon", "Comic Sans MS", cursive'
 export const TYPE = '"Courier Prime", "Courier New", monospace'
 export const INK = '#111111'
 const PENCIL = 'rgba(70, 64, 58, 0.34)'
@@ -44,10 +46,15 @@ export const SLOTS = [
   { x: 663.8, y: 644.2, r: 17.7 },
   { x: 784.7, y: 934.7, r: 17.7 },
 ]
-// Stamp faces by code. `s` on a card is three characters, one per slot: '0' empty, else a face.
-export const FACES = { c: 'art/card/stamp-cat.png' }
-export const DEFAULT_STAMPS = 'ccc'
-export const cleanStamps = (s) => (typeof s === 'string' && /^[0c]{3}$/.test(s) && /[^0]/.test(s) ? s : DEFAULT_STAMPS)
+// `s` on a card is one stamp-book id per slot, or null for an empty slot. In a link it's the ids
+// joined by commas. Older links were three characters, '0' empty or 'c' the cat (now day one).
+export const NO_STAMPS = [null, null, null]
+const IDS = new Set(BOOK.map((b) => b.id))
+export function cleanStamps(s) {
+  if (typeof s === 'string' && /^[0c]{3}$/.test(s)) return [...s].map((ch) => (ch === 'c' ? 'day-1' : null))
+  const a = Array.isArray(s) ? s : String(s ?? '').split(',')
+  return NO_STAMPS.map((_, i) => (IDS.has(a[i]) ? a[i] : null))
+}
 
 function perforated(ctx, x, y, w, h, r) {
   // white stock with semicircle bites centred on every edge, evenly spread, solid corners
@@ -73,8 +80,102 @@ function perforated(ctx, x, y, w, h, r) {
   ctx.restore()
 }
 
+// ---------- postmark: a round date seal and wavy cancel lines, inked across the stamps ----------
+// Drawn once into its own layer in design px over INK_BOX. The card gets the whole layer under the
+// stamps; each stamp gets the same layer clipped to itself, so the ink runs on unbroken from card
+// to stamp, and a peeled stamp takes its share of the ink with it.
+const INK_BOX = [100, 240, 1200, 700]
+const INK_K = 2
+const SEAL = { x: 330, y: 450, r: 132 }
+const INK_COLOR = 'rgba(30, 36, 72, 0.66)'
+const inks = {}
+function inkLayer(day) {
+  // keyed on the font too, so a seal set before Courier Prime arrived gets redone once it has
+  const key = day.n + (document.fonts.check(`700 30px ${TYPE}`) ? 'f' : '')
+  if (inks[key]) return inks[key]
+  const [x0, y0, x1, y1] = INK_BOX
+  const c = document.createElement('canvas')
+  c.width = (x1 - x0) * INK_K; c.height = (y1 - y0) * INK_K
+  const ctx = c.getContext('2d')
+  ctx.scale(INK_K, INK_K)
+  ctx.translate(-x0, -y0)
+  ctx.strokeStyle = ctx.fillStyle = INK_COLOR
+  ctx.lineCap = 'round'
+  // the seal, struck a little crooked
+  ctx.save()
+  ctx.translate(SEAL.x, SEAL.y)
+  ctx.rotate(-0.16)
+  ctx.lineWidth = 9
+  ctx.beginPath(); ctx.arc(0, 0, SEAL.r, 0, Math.PI * 2); ctx.stroke()
+  ctx.lineWidth = 4
+  ctx.beginPath(); ctx.arc(0, 0, SEAL.r - 46, 0, Math.PI * 2); ctx.stroke()
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.font = `700 30px ${TYPE}`
+  const ring = (text, r, top) => {
+    // letters set around the ring between the two circles
+    const step = 0.19, start = -((text.length - 1) * step) / 2
+    ;[...text].forEach((ch, i) => {
+      const a = start + i * step
+      ctx.save()
+      ctx.rotate(top ? a : -a)
+      ctx.translate(0, top ? -r : r)
+      ctx.fillText(ch, 0, 0)
+      ctx.restore()
+    })
+  }
+  ring('NORTH POLE', SEAL.r - 24, true)
+  ring('TWELVE DAYS', SEAL.r - 24, false)
+  ctx.font = `700 40px ${TYPE}`
+  ctx.fillText(day.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toUpperCase(), 0, -12)
+  ctx.font = `700 26px ${TYPE}`
+  ctx.fillText(String(day.date.getFullYear()), 0, 24)
+  ctx.restore()
+  // the cancel: wavy bars running off the seal and across the stamps
+  ctx.lineWidth = 10
+  for (let i = 0; i < 6; i++) {
+    ctx.beginPath()
+    for (let t = 0; t <= 690; t += 6) {
+      const px = SEAL.x + SEAL.r + 22 + t, py = SEAL.y - 100 + i * 46 + Math.sin(t / 34) * 15 + t * 0.06
+      t === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)
+    }
+    ctx.stroke()
+  }
+  // a rubber stamp never inks evenly: knock out specks and a few thin patches
+  let s = 7 + day.n * 131
+  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647)
+  ctx.globalCompositeOperation = 'destination-out'
+  for (let i = 0; i < 2600; i++) {
+    ctx.globalAlpha = 0.35 + rnd() * 0.65
+    ctx.beginPath(); ctx.arc(x0 + rnd() * (x1 - x0), y0 + rnd() * (y1 - y0), 0.8 + rnd() * 2.6, 0, Math.PI * 2); ctx.fill()
+  }
+  for (let i = 0; i < 14; i++) {
+    const px = x0 + rnd() * (x1 - x0), py = y0 + rnd() * (y1 - y0), r = 30 + rnd() * 70
+    const g = ctx.createRadialGradient(px, py, 0, px, py, r)
+    g.addColorStop(0, 'rgba(0,0,0,0.45)'); g.addColorStop(1, 'rgba(0,0,0,0)')
+    ctx.globalAlpha = 1; ctx.fillStyle = g
+    ctx.fillRect(px - r, py - r, r * 2, r * 2)
+  }
+  return (inks[key] = c)
+}
+// Ink on the card itself (call after drawStock), or on stamp `slot` (in its own design px).
+export function drawPostmark(ctx, day, slot) {
+  const [x0, y0, x1, y1] = INK_BOX
+  ctx.save()
+  if (slot) {
+    const { w, h, pad } = STAMP
+    ctx.globalCompositeOperation = 'source-atop'
+    ctx.translate(pad + w / 2, pad + h / 2)
+    ctx.rotate((-slot.r * Math.PI) / 180)
+    ctx.translate(-slot.x, -slot.y)
+  }
+  ctx.drawImage(inkLayer(day), x0, y0, x1 - x0, y1 - y0)
+  ctx.restore()
+}
+
 // One stamp, drawn at `k` times design size with a little transparent room for its shadow.
-export function drawStampFace(canvas, face, k = 2) {
+// With `ink` ({ day, slot }), the postmark lands on it where it sits on the card.
+export function drawStampFace(canvas, face, k = 2, ink) {
   const { w, h, pad, bite, panel, panelColor } = STAMP
   const W = Math.round((w + pad * 2) * k), H = Math.round((h + pad * 2) * k)
   canvas.width = W; canvas.height = H
@@ -92,6 +193,7 @@ export function drawStampFace(canvas, face, k = 2) {
     s.imageSmoothingQuality = 'high'
     s.drawImage(face, px, py, pw, ph)
   }
+  if (ink) drawPostmark(s, ink.day, ink.slot)
   const ctx = canvas.getContext('2d')
   ctx.clearRect(0, 0, W, H)
   // barely-there contact shadow: the design is flat, but a stuck-on stamp still sits on the card
@@ -106,11 +208,17 @@ export function drawStampFace(canvas, face, k = 2) {
 }
 
 // ---------- writing side: the printed card ----------
+const WARMTH = '#fcefdc'
 export function drawStock(ctx, stock) {
   const { w, h } = CARD
-  ctx.fillStyle = '#efe9e4'
+  ctx.fillStyle = '#f1e6d6'
   ctx.fillRect(0, 0, w, h)
   if (stock?.complete && stock.naturalWidth) ctx.drawImage(stock, 0, 0, w, h)
+  // warm the stock: a soft cream multiply over the scan (lighten WARMTH to cool it back down)
+  ctx.globalCompositeOperation = 'multiply'
+  ctx.fillStyle = WARMTH
+  ctx.fillRect(0, 0, w, h)
+  ctx.globalCompositeOperation = 'source-over'
   ctx.fillStyle = DIVIDER.color
   ctx.fillRect(DIVIDER.x, DIVIDER.y0, DIVIDER.width, DIVIDER.y1 - DIVIDER.y0)
   ctx.fillStyle = INK

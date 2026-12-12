@@ -31,7 +31,7 @@ const pipe = async (bytes, stream) =>
   new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer())
 
 export async function encodeCard(card) {
-  const raw = new TextEncoder().encode(JSON.stringify(KEYS.map((k) => card[k])))
+  const raw = new TextEncoder().encode(JSON.stringify(KEYS.map((k) => (k === 's' ? card.s.join(',') : card[k]))))
   if (typeof CompressionStream === 'undefined') return 'u' + b32(raw)
   return 'z' + b32(await pipe(raw, new CompressionStream('deflate-raw')))
 }

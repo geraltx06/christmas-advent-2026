@@ -553,7 +553,6 @@ export default function StampBook({ open = true, onClose, focus = null }) {
 
           {coilEl}
         </div>
-        {pos === 0 && <p className="album-hint">Tap the book to open it</p>}
       </div>
 
       <div className="thumbs">

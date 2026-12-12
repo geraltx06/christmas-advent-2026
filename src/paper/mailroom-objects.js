@@ -6,9 +6,10 @@
 import { C, h, piece, poly, blob, jitter, waver, lerp, shade, vary, cut, seeded, n1 } from './paper'
 import { createHolly, createStar } from './objects'
 
-export const WOOD = { honey: '#a66d3f', oak: '#8c5733', walnut: '#5f3a23', dark: '#42281a', deep: '#29170e' }
-export const GREEN = '#34513f', BERRY = '#a3242f', POSTRED = '#a52a33', BRASS = '#c99a45', PAPER = '#f1e4c8', VELVET = '#52182a'
-const BRASS_LT = '#e2bd6c', CREAM = '#eadcbe', HOLE = '#1a0f0a', KRAFT = '#b98a5a'
+export const WALL = '#4f6857', FLOORC = '#5e3a24'
+export const WOOD = { honey: '#c58a50', oak: '#a8703f', walnut: '#83522f', dark: '#5e3a22', deep: '#3c2414' }
+export const GREEN = '#34513f', BERRY = '#a3242f', POSTRED = '#a52a33', BRASS = '#c99a45', PAPER = '#f1e4c8', VELVET = '#7a2e33'
+const BRASS_LT = '#e2bd6c', CREAM = '#eadcbe', HOLE = '#3a2416', KRAFT = '#b98a5a'
 // how far a piece stands off the card behind it; edge = the pale cut edge catching the light
 const E = 0.3
 export const T = {
@@ -19,7 +20,7 @@ export const T = {
   big: { blur: 7, dist: 6, opacity: 0.58, edge: E },
   huge: { blur: 12, dist: 10, opacity: 0.6, edge: E },
 }
-const SERIF = 'Fraunces, Georgia, serif', HAND = 'Caveat, cursive'
+const SIGN = '"Instrument Serif", Georgia, serif', HAND = 'Caveat, cursive'
 
 const g = (attrs, ...kids) => h('g', attrs, ...kids)
 const at = (x, y, ...kids) => h('g', { transform: `translate(${n1(x)} ${n1(y)})` }, ...kids)
@@ -27,9 +28,9 @@ const rot = (x, y, deg, ...kids) => h('g', { transform: `translate(${n1(x)} ${n1
 const rect = (x, y, w, hh) => poly([[x, y], [x + w, y], [x + w, y + hh], [x, y + hh]])
 const line = (d, stroke, w = 1, op = 1, extra = {}) => h('path', { d, stroke, 'stroke-width': w, fill: 'none', opacity: op === 1 ? null : op, 'stroke-linecap': 'round', ...extra })
 const circ = (cx, cy, r) => `M${n1(cx - r)} ${n1(cy)}a${n1(r)} ${n1(r)} 0 1 0 ${n1(2 * r)} 0a${n1(r)} ${n1(r)} 0 1 0 ${n1(-2 * r)} 0Z`
-export const text = (x, y, str, { size = 14, fill = PAPER, weight = 400, italic = false, anchor = 'middle', family = SERIF, spacing = 0, op = 1, len } = {}) =>
+export const text = (x, y, str, { size = 14, fill = PAPER, weight = 400, italic = false, anchor = 'middle', family = SIGN, spacing = family === SIGN ? size * 0.08 : 0, op = 1, len } = {}) =>
   h('text', { x: n1(x), y: n1(y), 'text-anchor': anchor, 'font-family': family, 'font-size': size, 'font-weight': weight, 'font-style': italic ? 'italic' : null,
-    'letter-spacing': spacing || null, fill, opacity: op === 1 ? null : op, textLength: len, lengthAdjust: len ? 'spacingAndGlyphs' : null }, str)
+    'letter-spacing': spacing ? n1(spacing) : null, fill, opacity: op === 1 ? null : op, textLength: len, lengthAdjust: len ? 'spacingAndGlyphs' : null }, family === SIGN ? String(str).toUpperCase() : str)
 
 // the light of a flame (only flames glow: the room itself is lit like a photograph, not painted)
 export const glow = (cx, cy, r, op = 0.5, fill = 'glow-warm', ry) =>
@@ -88,17 +89,7 @@ const arcPts = (cx, cy, r, a0, a1, n = 16, ry = r) =>
   Array.from({ length: n + 1 }, (_, i) => { const a = ((a0 + ((a1 - a0) * i) / n) * Math.PI) / 180; return [cx + Math.cos(a) * r, cy + Math.sin(a) * ry] })
 
 // grain: a few short scratches along the wood, not long painted streaks
-function marks(x0, y0, x1, y1, dir, rnd, color, n = 2, op = 0.34) {
-  let d = ''
-  const v = dir === 'v', along = v ? y1 - y0 : x1 - x0, across = v ? x1 - x0 : y1 - y0
-  if (along < 8 || across < 4) return null
-  for (let i = 0; i < n; i++) {
-    const len = Math.min(along * 0.7, 8 + rnd() * 30), s = rnd() * (along - len), c = 2 + rnd() * (across - 4), b = (rnd() - 0.5) * 2.2
-    d += v ? `M${n1(x0 + c)} ${n1(y0 + s)}Q${n1(x0 + c + b)} ${n1(y0 + s + len / 2)} ${n1(x0 + c + b * 0.3)} ${n1(y0 + s + len)}`
-      : `M${n1(x0 + s)} ${n1(y0 + c)}Q${n1(x0 + s + len / 2)} ${n1(y0 + c + b)} ${n1(x0 + s + len)} ${n1(y0 + c + b * 0.3)}`
-  }
-  return line(d, color, 0.7, op)
-}
+const marks = () => null // no drawn wood grain: the paper's own fibres are texture enough
 
 // a run of boards, each its own strip of card with a sliver of dark backing showing between them
 export function boards(x0, y0, x1, y1, { dir = 'v', size = 36, color = WOOD.honey, rnd, amt = 0.06, sh = T.thin, back = WOOD.deep, grain = 0.85, knots = 0.12, nm = 2 } = {}) {
@@ -124,19 +115,15 @@ export function boards(x0, y0, x1, y1, { dir = 'v', size = 36, color = WOOD.hone
 }
 
 // a raised panel: a moulding cut from darker card, the field glued on top of it
-export function raised(x, y, w, hh, color, rnd, { inset = 7, sh = T.small } = {}) {
-  return tilt(g({},
-    cardR(x, y, w, hh, shade(color, -0.07), T.thin, rnd),
-    tilt(cardR(x + inset, y + inset, w - 2 * inset, hh - 2 * inset, vary(color, rnd, 0.035), sh, rnd, { amp: 0.8 }), x + w / 2, y + hh / 2, (rnd() - 0.5) * 0.8)),
-  x + w / 2, y + hh / 2, (rnd() - 0.5) * 0.7)
+export function raised(x, y, w, hh, color, rnd, { sh = T.small } = {}) {
+  // a panel is just one flat piece of card glued on, a shade darker than what it sits on
+  return cardR(x, y, w, hh, shade(color, -0.06), sh, rnd, { amp: 1 })
 }
 
 // brass bits: two layers of gold card each
-const knob = (x, y, r = 3.2) => g({}, cardC(x, y, r, BRASS, T.thin, 0.4), cardC(x - r * 0.2, y - r * 0.2, r * 0.55, BRASS_LT, T.hair, 0.3))
-const pull = (x, y, w, rnd) => g({},
-  stripCard(quadPts([x - w / 2, y], [x, y + w * 0.4], [x + w / 2, y], 8), 2.8, BRASS, T.thin, rnd, 0.3),
-  cardC(x - w / 2, y, 2.6, shade(BRASS, -0.12), T.hair, 0.3), cardC(x + w / 2, y, 2.6, shade(BRASS, -0.12), T.hair, 0.3))
-const labelHolder = (x, y, w, hh, rnd) => tilt(g({}, cardR(x, y, w, hh, BRASS, T.thin, rnd, { amp: 0.3, grain: 0.3 }), cardR(x + 2, y + 1.6, w - 4, hh - 3.2, PAPER, T.hair, rnd, { amp: 0.2, grain: 0.3 })), x + w / 2, y + hh / 2, (rnd() - 0.5) * 2.4)
+const knob = (x, y, r = 3.2) => cardC(x, y, r * 1.2, WOOD.deep, T.thin, 0.4)
+const pull = (x, y) => cardC(x, y, 4.5, WOOD.deep, T.thin, 0.4)
+const labelHolder = () => null
 
 // a bow: two tails, two loops and a knot, five pieces of ribbon card
 export function bow(x, y, size = 16, color = BERRY) {
@@ -198,7 +185,7 @@ export function postcard({ w = 46, hh = 66, art = null, tone = '#2b3f63', motif 
     out.append(cardR(ix, iy, iw, ih, tone, T.hair, rnd, { amp: 0.3, grain: 0.5 }))
     out.append(cardC(0, iy + ih * 0.42, iw * 0.3, shade(tone, 0.07), T.hair, 0.4))
     if (motif) out.append(h('g', { transform: `translate(0 ${n1(iy + ih * 0.42)}) scale(${n1(iw / 64)})` }, motif))
-    if (label) out.append(text(0, iy + ih - 6, label, { size: Math.max(5, iw * 0.16), italic: true, fill: '#fbf3e4', op: 0.9 }))
+    if (label) out.append(text(0, iy + ih - 6, label, { size: Math.max(5, iw * 0.16), fill: '#fbf3e4', op: 0.9 }))
   }
   return out
 }
@@ -277,21 +264,15 @@ export function miniStamp(w, hh, color, { rnd = Math.random } = {}) {
 // ---------------- walls ----------------
 // one stretch of panelled wall: boards above, a picture rail, green raised panels below a chair rail,
 // a skirting board. under = [x0, x1, top]: a window sill sits there, so the panels under it are short.
-export function wallSection(x0, x1, y0, y1, { rail, base, picture, rnd, tone = 0, panelW = 100, under = null }) {
-  const out = g({}), green = shade(GREEN, tone)
-  out.append(boards(x0, y0, x1, rail + 4, { size: 38, color: shade(WOOD.honey, tone), rnd }))
-  out.append(piece(rect(x0, rail, x1 - x0, base - rail), shade(green, -0.06), { grain: 0.7 }))
-  const n = Math.max(1, Math.round((x1 - x0) / panelW)), pw = (x1 - x0) / n
-  for (let i = 0; i < n; i++) {
-    const px = x0 + i * pw
-    if (under && px + pw > under[0] && px < under[1]) out.append(raised(px + 7, under[2], pw - 14, base - under[2] - 12, green, rnd, { inset: 6 }))
-    else out.append(raised(px + 7, rail + 18, pw - 14, base - rail - 30, green, rnd))
-  }
-  if (picture != null) out.append(cardR(x0 - 4, picture, x1 - x0 + 8, 7, shade(WOOD.walnut, tone), T.small, rnd, { amp: 0.5 }))
-  out.append(cardR(x0 - 4, rail - 2, x1 - x0 + 8, 12, shade(WOOD.walnut, tone), T.small, rnd, { amp: 0.6 }),
-    cardR(x0 - 6, rail - 8, x1 - x0 + 12, 7, shade(WOOD.oak, tone), T.thin, rnd, { amp: 0.5 }))
-  out.append(cardR(x0 - 4, base, x1 - x0 + 8, y1 - base + 2, shade(WOOD.dark, tone), T.small, rnd, { amp: 0.6 }),
-    cardR(x0 - 4, base - 3, x1 - x0 + 8, 6, shade(WOOD.oak, tone - 0.03), T.thin, rnd, { amp: 0.4 }))
+export function wallSection(x0, x1, y0, y1, { rail, base, rnd, tone = 0 }) {
+  const out = g({})
+  out.append(piece(rect(x0, y0, x1 - x0, y1 - y0), shade(WALL, tone), { grain: 0.6 }))
+  // the wainscot: one sheet of brown paper, its top edge cut in shallow scallops
+  let d = `M${n1(x0 - 4)} ${n1(y1 + 2)}L${n1(x0 - 4)} ${n1(rail)}`
+  const n = Math.max(1, Math.round((x1 - x0) / 64)), sw = (x1 - x0 + 8) / n
+  for (let i = 0; i < n; i++) d += `Q${n1(x0 - 4 + sw * (i + 0.5))} ${n1(rail - 9 - rnd() * 3)} ${n1(x0 - 4 + sw * (i + 1))} ${n1(rail)}`
+  out.append(card(d + `L${n1(x1 + 4)} ${n1(y1 + 2)}Z`, shade(WOOD.oak, tone), T.mid, 0.7, [x0 - 4, rail - 12, x1 - x0 + 8, y1 - rail + 14]))
+  out.append(cardR(x0 - 4, base, x1 - x0 + 8, y1 - base + 2, shade(WOOD.dark, tone), T.small, rnd, { amp: 0.8 }))
   return out
 }
 
@@ -310,22 +291,17 @@ export function createBackWall({ x0 = 150, x1 = 1450, y0 = 96, y1 = 700, seed = 
   const rnd = seeded(seed), out = g({ class: 'paper-obj back-wall' }), W = WINDOW
   const r = (W.x1 - W.x0) / 2, f = W.frame, ix0 = W.x0 + f, ix1 = W.x1 - f, sy = W.y0 + r
   out.append(h('defs', {}, h('clipPath', { id: 'wall-hole' }, h('path', { d: rect(x0, y0, x1 - x0, y1 - y0) + archPath(W.x0 + 2, W.x1 - 2, W.y0 + 2, W.y1), 'clip-rule': 'evenodd' }))))
-  out.append(g({ 'clip-path': 'url(#wall-hole)' }, wallSection(x0, x1, y0, y1, { rail: 440, base: 606, picture: 176, rnd, panelW: 108, under: [W.x0 - 26, W.x1 + 26, W.y1 + 26] })))
+  out.append(g({ 'clip-path': 'url(#wall-hole)' }, wallSection(x0, x1, y0, y1, { rail: 575, base: 606, rnd })))
   // the window: a walnut casing, an oak sash inside it, a keystone, cream glazing bars
   const ring = (o, i, color, sh) => ringCard(cutPoly(o, rnd, 0.7) + cutPoly(i, rnd, 0.5), color, sh, 0.85, bounds(o))
   out.append(ring(archPts(W.x0 - 18, W.x1 + 18, W.y0 - 18, W.y1 + 4), archPts(W.x0 - 1, W.x1 + 1, W.y0 - 1, W.y1 + 4), WOOD.walnut, T.big))
   out.append(ring(archPts(W.x0 - 4, W.x1 + 4, W.y0 - 4, W.y1 + 2), archPts(ix0, ix1, W.y0 + f, W.y1 + 2), WOOD.oak, T.small))
   const mun = g({}), mw = 6, third = (ix1 - ix0) / 3
   for (const x of [ix0 + third, ix0 + 2 * third]) {
-    const yTop = sy - Math.sqrt(Math.max(0, (r - f) ** 2 - (x - W.cx) ** 2)) + 1
-    mun.append(cardR(x - mw / 2, yTop, mw, W.y1 - yTop, CREAM, T.thin, rnd, { amp: 0.35, grain: 0.5 }))
+    const yt = sy - Math.sqrt((r - f) ** 2 - (x - W.cx) ** 2) // where the upright meets the arch
+    mun.append(cardR(x - mw / 2, yt, mw, W.y1 - yt, CREAM, T.thin, rnd, { amp: 0.6, grain: 0.5 }))
   }
-  for (const y of [sy, sy + (W.y1 - sy) * 0.36, sy + (W.y1 - sy) * 0.7]) mun.append(cardR(ix0, y - mw / 2, ix1 - ix0, mw, vary(CREAM, rnd, 0.02), T.thin, rnd, { amp: 0.35, grain: 0.5 }))
-  for (const a of [-150, -115, -65, -30]) {
-    const rad = (a * Math.PI) / 180
-    mun.append(stripCard([[W.cx, sy], [W.cx + Math.cos(rad) * (r - f), sy + Math.sin(rad) * (r - f)]], 5, CREAM, T.thin, rnd))
-  }
-  mun.append(card(`M${W.cx - 28} ${sy + 2}A28 28 0 0 1 ${W.cx + 28} ${sy + 2}Z`, CREAM, T.thin, 0.5, [W.cx - 28, sy - 28, 56, 30]))
+  for (const y of [sy + (W.y1 - sy) * 0.3]) mun.append(cardR(ix0, y - mw / 2, ix1 - ix0, mw, CREAM, T.thin, rnd, { amp: 0.6, grain: 0.5 }))
   out.append(mun)
   // snow drifted into the corners of the lower panes: torn white paper
   for (let i = 0; i < 3; i++) {
@@ -333,10 +309,7 @@ export function createBackWall({ x0 = 150, x1 = 1450, y0 = 96, y1 = 700, seed = 
     const P = [[px0, W.y1], [px0, W.y1 - 15 - rnd() * 8], [px0 + 10, W.y1 - 9], [px0 + 22 + rnd() * 10, W.y1 - 5], [px1 - 18, W.y1 - 4], [px1 - 6, W.y1 - 10], [px1, W.y1 - 18 - rnd() * 6], [px1, W.y1]]
     out.append(card(blob(P), vary('#f1efe8', rnd, 0.01), T.thin, 0.5, bounds(P)))
   }
-  // keystone, then the sill on two brackets
-  out.append(cardP([[W.cx - 15, W.y0 - 26], [W.cx + 15, W.y0 - 26], [W.cx + 10, W.y0 + 8], [W.cx - 10, W.y0 + 8]], WOOD.walnut, T.mid, rnd, { amp: 0.5 }),
-    cardP([[W.cx - 10, W.y0 - 21], [W.cx + 10, W.y0 - 21], [W.cx + 7, W.y0 + 3], [W.cx - 7, W.y0 + 3]], WOOD.oak, T.thin, rnd, { amp: 0.4 }))
-  for (const bx of [W.x0 + 6, W.x1 - 22]) out.append(cardP([[bx, W.y1 + 16], [bx + 16, W.y1 + 16], [bx + 16, W.y1 + 24], [bx + 10, W.y1 + 40], [bx + 4, W.y1 + 40], [bx, W.y1 + 26]], WOOD.walnut, T.mid, rnd, { amp: 0.4 }))
+  // the sill
   out.append(cardR(W.x0 - 26, W.y1 + 8, W.x1 - W.x0 + 52, 10, WOOD.walnut, T.big, rnd, { amp: 0.6 }),
     cardP([[W.x0 - 22, W.y1 - 3], [W.x1 + 22, W.y1 - 3], [W.x1 + 27, W.y1 + 9], [W.x0 - 27, W.y1 + 9]], WOOD.oak, T.mid, rnd, { amp: 0.6 }))
   return out
@@ -355,17 +328,7 @@ export function createWindowGarland({ seed = 14 } = {}) {
 // on the sill: a poinsettia in a pot and a candle in a brass dish
 export function createSillThings({ seed = 15 } = {}) {
   const rnd = seeded(seed), W = WINDOW, out = g({ class: 'paper-obj sill' }), px = W.x0 + 30, py = W.y1 - 3
-  out.append(contact(px, py, 18, 2.5), contact(W.x1 - 34, py, 14, 2.5))
-  out.append(cardP([[px - 13, py], [px - 16, py - 20], [px + 16, py - 20], [px + 13, py]], '#9b4a2c', T.mid, rnd, { amp: 0.5 }),
-    cardR(px - 18, py - 25, 36, 7, '#b35a36', T.thin, rnd, { amp: 0.4 }))
-  const leaf = (a, len, col) => {
-    const rad = (a * Math.PI) / 180, cx = px, cy = py - 30, ex = cx + Math.cos(rad) * len, ey = cy + Math.sin(rad) * len * 0.8
-    const nx = -Math.sin(rad) * 5, ny = Math.cos(rad) * 5
-    return cardP([[cx, cy], [lerp(cx, ex, 0.5) + nx, lerp(cy, ey, 0.5) + ny], [ex, ey], [lerp(cx, ex, 0.5) - nx, lerp(cy, ey, 0.5) - ny]], col, T.thin, rnd, { amp: 0.3, grain: 0.5 })
-  }
-  for (let i = 0; i < 5; i++) out.append(leaf(-180 + i * 45 + (rnd() - 0.5) * 10, 20 + rnd() * 6, vary('#2f5a3e', rnd, 0.04)))
-  for (let i = 0; i < 7; i++) out.append(leaf(-165 + i * 25 + (rnd() - 0.5) * 10, 14 + rnd() * 7, vary('#b3242f', rnd, 0.05)))
-  for (const [dx, dy] of [[0, 0], [-2.6, 1.8], [2.4, 1.6]]) out.append(cardC(px + dx, py - 30 + dy, 1.8, '#e8c25a', T.hair, 0.3))
+  out.append(contact(W.x1 - 34, py, 14, 2.5)) // just a candle on the sill
   const cx = W.x1 - 34
   out.append(cardP([[cx - 13, py], [cx - 9, py - 6], [cx + 9, py - 6], [cx + 13, py]], BRASS, T.mid, rnd, { amp: 0.3, grain: 0.4 }),
     cardR(cx - 6, py - 42, 12, 37, '#f3ead6', T.thin, rnd, { amp: 0.4, grain: 0.5 }),
@@ -382,95 +345,46 @@ export function createSillThings({ seed = 15 } = {}) {
 // wings (flat wall sections standing one in front of the other), the floor is ground rows (strips of
 // planking, one per depth) and the ceiling is borders (beams hung across the top). A sheet at depth D
 // keeps the room's heights: rail, skirting and floor line land where they would on a real side wall.
-const atDepth = (D) => ({ rail: 450 - 10 / D, base: 450 + 156 / D, picture: 450 - 274 / D, floor: 450 + 170 / D })
+const atDepth = (D) => ({ rail: 450 + 125 / D, base: 450 + 156 / D, floor: 450 + 170 / D })
 
 export function createWing({ side = 'left', edge, D, span = 640, top = 50, seed = 21, tone = -0.05, things = [] }) {
   const rnd = seeded(seed), L = atDepth(D), y1 = L.floor + 5
   const x0 = side === 'left' ? edge - span : edge, x1 = side === 'left' ? edge : edge + span
   const out = g({ class: `paper-obj wing wing-${side}`, filter: cut(T.huge) })
-  out.append(wallSection(x0, x1, top, y1, { rail: L.rail, base: L.base, picture: L.picture, rnd, tone, panelW: 104 }))
-  // a corner post finishes the wing's inner edge, with a lighter strip glued down its face
-  const px = side === 'left' ? edge - 20 : edge
-  out.append(cardR(px, top - 4, 20, y1 - top + 4, shade(WOOD.walnut, tone), T.mid, rnd, { amp: 0.6 }),
-    cardR(px + 5, top - 4, 7, y1 - top + 4, shade(WOOD.oak, tone), T.hair, rnd, { amp: 0.4 }))
+  out.append(wallSection(x0, x1, top, y1, { rail: L.rail, base: L.base, rnd, tone }))
+  // the light comes from the room: a wing falls into shadow towards its outer edge
+  const id = `wing-fade-${side}-${Math.round(D * 100)}`, inner = side === 'left' ? 1 : 0
+  out.append(h('defs', {}, h('linearGradient', { id, x1: inner, x2: 1 - inner, y1: 0, y2: 0 },
+    h('stop', { offset: 0, 'stop-color': '#1a0e08', 'stop-opacity': 0 }), h('stop', { offset: 1, 'stop-color': '#1a0e08', 'stop-opacity': 0.4 }))))
+  out.append(h('rect', { x: n1(x0), y: n1(top), width: n1(x1 - x0), height: n1(y1 - top + 4), fill: `url(#${id})` }))
+  // a plain brown strip finishes the wing's inner edge
+  out.append(cardR(side === 'left' ? edge - 18 : edge, top - 4, 18, y1 - top + 4, shade(WOOD.walnut, tone), T.mid, rnd, { amp: 1 }))
   for (const t of things) out.append(t)
   return out
 }
 
 // a ground row at depth D, from its top edge (where things at that depth stand) down to bottom.
-// Its planks aim at the vanishing point, so at rest the rows join into one floor; walk about and
-// they slide over one another like the strips of card they are. rug: { X0, X1, y0, y1, back, front }
-// in floor units (X0/X1 world x at the back wall) and design y.
-export function createFloorRow({ D, x0, x1, bottom, seed = 51, rug = null }) {
+// At rest the rows join into one floor; walk about and they slide over one another like the strips
+// of card they are.
+export function createFloorRow({ D, x0, x1, bottom, seed = 51 }) {
+  // one flat strip of brown card per row, a shade lighter towards you: no planks, no perspective
   const rnd = seeded(seed), top = atDepth(D).floor, out = g({ class: 'paper-obj floor-row' })
-  const X = (wx, y) => 800 + ((wx - 800) * (y - 450)) / 170 // a line on the floor at world x, seen at height y
-  const quad = (wa, wb, ya, yb) => [[X(wa, ya), ya], [X(wb, ya), ya], [X(wb, yb), yb], [X(wa, yb), yb]]
-  out.append(piece(cutPoly([[x0, top], [x1, top], [x1, bottom], [x0, bottom]], rnd, 1.2, 26), '#1f120b', { grain: 0.4, filter: cut({ blur: 3.2, dist: 0.4, opacity: 0.6 }) }))
-  const planks = g({ filter: cut(T.thin) }), P = 46
-  const Xmin = 800 + (x0 - 800) * D - P, Xmax = 800 + (x1 - 800) * D + P
-  for (let wx = Math.floor((Xmin - 800) / P) * P + 800; wx < Xmax; wx += P) {
-    const gap = 2.4 + rnd() * 1.4, col = vary(rnd() < 0.5 ? WOOD.walnut : '#6c432a', rnd, 0.05)
-    const cuts = [top + 0.6 + rnd() * 0.8]
-    if (rnd() < 0.35) cuts.push(lerp(top + 14, bottom - 14, rnd()))
-    cuts.push(bottom + 2)
-    for (let k = 0; k < cuts.length - 1; k++) {
-      const ya = cuts[k] + (k ? 1.4 : 0), yb = cuts[k + 1], c = k ? vary(col, rnd, 0.04) : col
-      const pl = g({}, piece(cutPoly(quad(wx, wx + P - gap, ya, yb), rnd, 0.5, 30), c, { grain: 0.85 }))
-      // a few scratches of grain along the plank
-      let d = ''
-      for (let m = 0; m < 2; m++) {
-        const wc = wx + 6 + rnd() * (P - gap - 12), t0 = lerp(ya, yb, rnd() * 0.7), t1 = Math.min(yb, t0 + 10 + rnd() * 30)
-        d += `M${n1(X(wc, t0))} ${n1(t0)}L${n1(X(wc + (rnd() - 0.5) * 2, t1))} ${n1(t1)}`
-      }
-      pl.append(line(d, shade(c, -0.15), 0.7, 0.35))
-      planks.append(pl)
-    }
-  }
-  out.append(planks)
-  if (rug) {
-    const ya = Math.max(top + 2, rug.y0), yb = Math.min(bottom, rug.y1)
-    if (yb > ya) {
-      const R = g({})
-      R.append(card(cutPoly(quad(rug.X0, rug.X1, ya, yb), rnd, 0.6, 30), '#7d2230', T.small, 0.9))
-      const bands = g({ filter: cut(T.hair) })
-      const ys = [rug.back ? ya + 6 : ya - 1, rug.front ? yb - 6 : yb + 1], ys2 = [rug.back ? ya + 14 : ya - 1, rug.front ? yb - 14 : yb + 1]
-      for (const [a, b, c, yy] of [[rug.X0 + 8, rug.X0 + 15, '#e2c98f', ys], [rug.X1 - 15, rug.X1 - 8, '#e2c98f', ys], [rug.X0 + 22, rug.X0 + 32, '#2f5541', ys2], [rug.X1 - 32, rug.X1 - 22, '#2f5541', ys2]])
-        bands.append(piece(cutPoly(quad(a, b, yy[0], yy[1]), rnd, 0.3, 30), vary(c, rnd, 0.02), { grain: 0.6 }))
-      if (rug.back) bands.append(piece(cutPoly(quad(rug.X0 + 8, rug.X1 - 8, ya + 4, ya + 7), rnd, 0.3, 30), '#e2c98f', { grain: 0.5 }),
-        piece(cutPoly(quad(rug.X0 + 22, rug.X1 - 22, ya + 10, ya + 14), rnd, 0.3, 30), '#2f5541', { grain: 0.5 }))
-      if (rug.front) bands.append(piece(cutPoly(quad(rug.X0 + 8, rug.X1 - 8, yb - 7, yb - 4), rnd, 0.3, 30), '#e2c98f', { grain: 0.5 }),
-        piece(cutPoly(quad(rug.X0 + 22, rug.X1 - 22, yb - 14, yb - 10), rnd, 0.3, 30), '#2f5541', { grain: 0.5 }))
-      // little diamonds in the corners
-      for (const [wx, y] of [...(rug.back ? [[rug.X0 + 64, ya + 26], [rug.X1 - 64, ya + 26]] : []), ...(rug.front ? [[rug.X0 + 64, yb - 26], [rug.X1 - 64, yb - 26]] : [])]) {
-        const x = X(wx, y), s = 7 * ((y - 450) / 170)
-        bands.append(piece(poly([[x, y - s * 0.6], [x + s, y], [x, y + s * 0.6], [x - s, y]]), '#e2c98f', { grain: 0.5 }))
-      }
-      R.append(bands)
-      // fringe along the back and front edges
-      let fr = ''
-      for (let wx = rug.X0 + 4; wx < rug.X1; wx += 7) {
-        if (rug.back) fr += `M${n1(X(wx, ya))} ${n1(ya)}l0 -5`
-        if (rug.front) fr += `M${n1(X(wx, yb))} ${n1(yb)}l0 6`
-      }
-      if (fr) R.append(line(fr, '#e2c98f', 1.6, 0.9))
-      out.append(R)
-    }
-  }
+  out.append(piece(cutPoly([[x0, top], [x1, top], [x1, bottom], [x0, bottom]], rnd, 1.6, 40), vary(shade(FLOORC, (1 - D) * 0.16), rnd, 0.03),
+    { grain: 0.6, filter: cut({ blur: 3.2, dist: 0.6, opacity: 0.45 }) }))
   return out
 }
 
 // a border: the ceiling's boards running across, ending in a beam with a row of little blocks under it
+export function rugEdge({ x0, x1, y0, y1, seed = 57 }) {
+  const rnd = seeded(seed), R = (a, b, c, d) => cutPoly([[a, b], [c, b], [c, d], [a, d]], rnd, 0.8, 30)
+  return g({ class: 'paper-obj rug' }, card(R(x0, y0, x1, y1), '#8c2a33', T.small, 0.7),
+    card(R(x0 + 10, y0 - 1, x1 - 10, y1 - 8), '#e2c98f', T.hair, 0.5), card(R(x0 + 16, y0 - 1, x1 - 16, y1 - 13), '#8c2a33', T.hair, 0.7))
+}
+
 export function createBorder({ bottom, x0, x1, top = -90, seed = 41 }) {
+  // the ceiling: a band of dark brown card hung across the top, its lower edge cut by hand
   const rnd = seeded(seed), out = g({ class: 'paper-obj border', filter: cut(T.big) })
-  out.append(boards(x0, top, x1, bottom - 22, { dir: 'h', size: 24, color: '#56341f', back: '#1a0f09', rnd, knots: 0.03, nm: 1 }))
-  const beam = [[x0, bottom - 28], [x1, bottom - 28]]
-  for (let x = x1; x > x0; x -= 26 + rnd() * 30) beam.push([x, bottom + (rnd() - 0.5) * 2.4])
-  beam.push([x0, bottom])
-  out.append(card(poly(beam), WOOD.walnut, T.mid, 0.85, [x0, bottom - 28, x1 - x0, 28]),
-    cardR(x0, bottom - 30, x1 - x0, 6, WOOD.oak, T.thin, rnd, { amp: 0.5 }))
-  const den = g({ filter: cut(T.thin) })
-  for (let x = x0 + 8 + rnd() * 10; x < x1; x += 34) den.append(piece(cutRect(x, bottom - 1, 14, 8, rnd, 0.4), vary(WOOD.dark, rnd, 0.04), { grain: 0.5 }))
-  out.append(den)
+  out.append(piece(cutPoly([[x0, top], [x1, top], [x1, bottom], [x0, bottom]], rnd, 2.2, 46), vary('#4a2d1b', rnd, 0.05), { grain: 0.6 }))
   return out
 }
 
@@ -547,15 +461,14 @@ export function createRegistry({ x0, x1, top, floor, caseBottom, rows = 6, cols 
   const pTop = top, pBot = top + 62, cTop = pBot, cBot = caseBottom ?? floor - 128
   out.append(contact(cx, floor - 2, w * 0.55, 5, 0.6))
   // the carcass: one big piece of dark card standing off the wall
-  out.append(cardR(x0 + 3, cTop - 8, w - 6, floor - cTop + 6, WOOD.dark, T.huge, rnd))
+  out.append(cardR(x0 + 3, cTop - 8, w - 6, cBot - cTop + 30, WOOD.dark, T.huge, rnd))
   // pediment: a walnut arch, an oak arch glued over it, a brass strip along the curve
   out.append(cardP(pedimentPts(x0 - 6, x1 + 6, pTop, pBot), WOOD.walnut, T.big, rnd, { amp: 0.7 }),
     cardP(pedimentPts(x0 + 4, x1 - 4, pTop + 8, pBot - 4, 40), WOOD.oak, T.small, rnd, { amp: 0.6 }),
     stripCard(quadPts([x0 + 10, pTop + 43], [cx, pTop + 5], [x1 - 10, pTop + 43], 18), 2.6, BRASS, T.thin, rnd, 0.3))
-  // side posts, each with a little brass capital
-  for (const px of [x0 - 4, x1 - 12]) out.append(cardR(px, cTop - 4, 16, floor - 22 - cTop + 4, WOOD.walnut, T.big, rnd), cardR(px + 4, cTop - 4, 5, floor - 22 - cTop + 4, WOOD.oak, T.hair, rnd, { amp: 0.4 }),
-    cardR(px - 2, cTop - 10, 20, 8, BRASS, T.thin, rnd, { amp: 0.3, grain: 0.4 }))
-  // the case: velvet behind, a sunken well and a ring for every stamp, the frame over it all
+  // side posts: plain strips of walnut
+  for (const px of [x0 - 4, x1 - 12]) out.append(cardR(px, cTop - 4, 16, floor - 22 - cTop + 4, WOOD.walnut, T.big, rnd, { amp: 1 }))
+  // the case: red card behind, a darker well for every stamp, the frame over it all
   const ix0 = x0 + 14, ix1 = x1 - 14, iy0 = cTop + 14, iy1 = cBot - 10
   out.append(cardR(ix0 - 2, iy0 - 2, ix1 - ix0 + 4, iy1 - iy0 + 4, VELVET, T.thin, rnd, { amp: 0.4, grain: 0.9 }))
   const slots = [], cw = (ix1 - ix0 - 8) / cols, ch = (iy1 - iy0 - 10) / rows
@@ -563,44 +476,19 @@ export function createRegistry({ x0, x1, top, floor, caseBottom, rows = 6, cols 
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const x = ix0 + 4 + c * cw + (cw - sw) / 2, y = iy0 + 6 + r * ch + (ch - sh) / 2
     slots.push([x, y, sw, sh])
-    out.append(tilt(g({}, cardR(x - 2, y - 2, sw + 4, sh + 4, '#2a0a14', T.hair, rnd, { amp: 0.2, grain: 0.6 }),
-      frameRing(x - 4.5, y - 4.5, sw + 9, sh + 9, 3, r < 2 ? BRASS : '#8f6a3a', T.thin, rnd, 0.25)), x + sw / 2, y + sh / 2, (rnd() - 0.5) * 1.6))
+    out.append(tilt(cardR(x - 2, y - 2, sw + 4, sh + 4, '#5c2128', T.hair, rnd, { amp: 0.4, grain: 0.6 }), x + sw / 2, y + sh / 2, (rnd() - 0.5) * 1.6))
   }
-  out.append(frameRing(x0 + 6, cTop, w - 12, cBot - cTop + 4, 10, WOOD.walnut, T.mid, rnd, 0.6),
-    frameRing(ix0 - 4, iy0 - 4, ix1 - ix0 + 8, iy1 - iy0 + 8, 3.2, BRASS, T.hair, rnd, 0.3))
-  for (const [bx, by, sx, sy] of [[x0 + 8, cTop + 2, 1, 1], [x1 - 8, cTop + 2, -1, 1], [x0 + 8, cBot + 2, 1, -1], [x1 - 8, cBot + 2, -1, -1]])
-    out.append(cardP([[bx, by], [bx + 15 * sx, by], [bx + 7 * sx, by + 4 * sy], [bx + 4 * sx, by + 7 * sy], [bx, by + 15 * sy]], BRASS, T.thin, rnd, { amp: 0.2, grain: 0.3 }))
-  // the doors' meeting stile and their knobs
-  out.append(cardR(cx - 3.5, cTop + 6, 7, cBot - cTop - 6, WOOD.walnut, T.small, rnd, { amp: 0.3 }), knob(cx - 9, (cTop + cBot) / 2, 2.6), knob(cx + 9, (cTop + cBot) / 2, 2.6))
-  // drawers: raised fronts with label holders and pulls; one pulled open
-  const dTop = cBot + 6, dBot = floor - 22, dh = (dBot - dTop) / 2, dw = (w - 24) / 3
-  let open = null
-  for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) {
-    const x = x0 + 12 + c * dw, y = dTop + r * dh
-    if (r === 0 && c === 2) {
-      open = [x, y, dw, dh]
-      out.append(cardR(x + 2, y + 2, dw - 4, dh - 4, HOLE, null, rnd, { amp: 0.3, grain: 0.2 }), frameRing(x, y, dw, dh, 3, WOOD.walnut, T.thin, rnd, 0.4))
-      continue
-    }
-    out.append(raised(x + 2, y + 2, dw - 4, dh - 4, WOOD.walnut, rnd, { inset: 4 }), labelHolder(x + dw / 2 - 10, y + 8, 20, 9, rnd), pull(x + dw / 2, y + dh - 14, 16, rnd))
-  }
-  // plinth and bun feet
-  out.append(cardR(x0 - 8, floor - 24, w + 16, 14, WOOD.walnut, T.mid, rnd), cardR(x0 - 9, floor - 26, w + 18, 5, WOOD.oak, T.thin, rnd, { amp: 0.4 }))
-  for (const fx of [x0 + 4, x1 - 4]) out.append(card(blob([[fx - 9, floor - 11], [fx + 9, floor - 11], [fx + 8, floor], [fx - 8, floor]]), WOOD.deep, T.small, 0.6, [fx - 9, floor - 11, 18, 11]))
-  // crown and banner on top
-  const crown = g({ transform: `translate(${cx} ${pTop + 6})` },
+  out.append(frameRing(x0 + 6, cTop, w - 12, cBot - cTop + 4, 10, WOOD.walnut, T.mid, rnd, 1))
+  // the base: one walnut piece with a curved apron cut along its bottom edge
+  const bTop = cBot + 6, bBot = floor - 22
+  out.append(card(`M${x0 + 6} ${bTop}L${x1 - 6} ${bTop}L${x1 - 6} ${bBot}L${x1 - 30} ${bBot}Q${x1 - 34} ${bTop + 30} ${cx} ${bTop + 24}Q${x0 + 34} ${bTop + 30} ${x0 + 30} ${bBot}L${x0 + 6} ${bBot}Z`, WOOD.walnut, T.mid, 0.7, [x0, bTop, w, bBot - bTop]))
+  // a gold paper crown on top
+  const crown = g({ transform: `translate(${cx} ${pTop + 22}) scale(1.6)` },
     cardP([[-16, 8], [-18, -6], [-9, 1], [0, -10], [9, 1], [18, -6], [16, 8]], BRASS, T.small, rnd, { amp: 0.3, grain: 0.4 }),
-    cardR(-17, 8, 34, 5, shade(BRASS, -0.1), T.thin, rnd, { amp: 0.2, grain: 0.4 }),
-    ...[-18, 0, 18].map((x) => cardC(x, x ? -7 : -11, 2.6, BRASS_LT, T.hair)),
-    cardC(0, 3, 2.2, BERRY, T.hair))
-  const by = pTop + 30
-  const banner = g({},
-    cardP([[x0 + 2, by + 4], [x0 + 20, by - 4], [x0 + 20, by + 24], [x0 + 2, by + 30], [x0 + 11, by + 17]], shade(POSTRED, -0.14), T.small, rnd, { amp: 0.4, grain: 0.5 }),
-    cardP([[x1 - 2, by + 4], [x1 - 20, by - 4], [x1 - 20, by + 24], [x1 - 2, by + 30], [x1 - 11, by + 17]], shade(POSTRED, -0.14), T.small, rnd, { amp: 0.4, grain: 0.5 }),
-    card(`M${x0 + 16} ${by - 6}Q${cx} ${by - 12} ${x1 - 16} ${by - 6}L${x1 - 16} ${by + 22}Q${cx} ${by + 16} ${x0 + 16} ${by + 22}Z`, POSTRED, T.mid, 0.6, [x0 + 16, by - 12, w - 32, 34]),
-    text(cx, by + 13, 'Royal Stamp Registry', { size: 15.5, italic: true, fill: PAPER, len: w - 56 }))
-  out.append(crown, banner)
-  return { g: out, slots, drawer: open, case: [ix0, iy0, ix1, iy1] }
+    ...[-18, 0, 18].map((x) => cardC(x, x ? -7 : -11, 2.6, BRASS, T.hair)),
+    cardC(0, 2, 2.6, BERRY, T.hair))
+  out.append(crown)
+  return { g: out, slots, case: [ix0, iy0, ix1, iy1] }
 }
 
 // the open drawer, pulled out towards you, with a little heap of loose stamps inside
@@ -618,47 +506,27 @@ export function createOpenDrawer([x, y, w, hh], { seed = 63 } = {}) {
 
 // ---------------- the pigeonholes ----------------
 export function createPigeonholes({ x0, x1, top, floor, rows = 3, cols = 4, seed = 71 }) {
+  // a shelf of pigeonholes hung on the wall: an arched name board, the holes, a ledge on two brackets
   const rnd = seeded(seed), out = g({ class: 'paper-obj pigeonholes' }), w = x1 - x0, cx = (x0 + x1) / 2
-  const sTop = top, sBot = top + 46, gTop = sBot, gBot = floor - 160
-  out.append(contact(cx, floor - 2, w * 0.55, 5, 0.6))
-  out.append(cardR(x0, gTop - 4, w, floor - gTop + 2, WOOD.dark, T.huge, rnd))
-  // the sign board on the crown
-  out.append(cardP([[x0 - 6, sBot + 2], [x0 - 6, sTop + 10], [x0 + 8, sTop], [x1 - 8, sTop], [x1 + 6, sTop + 10], [x1 + 6, sBot + 2]], WOOD.walnut, T.big, rnd, { amp: 0.6 }),
-    cardR(x0 + 14, sTop + 9, w - 28, 30, GREEN, T.small, rnd, { amp: 0.5 }),
-    frameRing(x0 + 17, sTop + 12, w - 34, 24, 1.6, BRASS, T.hair, rnd, 0.2),
-    text(cx, sTop + 30, 'Incoming Mail', { size: 17, italic: true, fill: PAPER }))
-  // the holes: a dark back for each, then the dividers and shelves, separate strips casting into them
+  const sTop = top, sBot = top + 46, gTop = sBot, gBot = floor - 160, ledge = gBot + 4
+  out.append(cardR(x0, gTop - 4, w, ledge - gTop + 8, WOOD.dark, T.huge, rnd, { amp: 1.2 }))
+  out.append(card(`M${x0 - 6} ${sBot + 2}L${x0 - 6} ${sTop + 18}Q${cx} ${sTop - 16} ${x1 + 6} ${sTop + 18}L${x1 + 6} ${sBot + 2}Z`, WOOD.walnut, T.big, 0.7, [x0 - 6, sTop - 16, w + 12, sBot - sTop + 18]),
+    card(`M${x0 + 14} ${sBot - 4}L${x0 + 14} ${sTop + 22}Q${cx} ${sTop - 2} ${x1 - 14} ${sTop + 22}L${x1 - 14} ${sBot - 4}Z`, GREEN, T.small, 0.6, [x0 + 14, sTop - 2, w - 28, sBot - sTop]),
+    g({ transform: `translate(${cx} ${sTop + 25})`, filter: cut(T.thin) }, envelope({ w: 34, hh: 21, rnd, color: PAPER, seal: POSTRED })))
+  // the holes: a dark back for each, then the dividers and shelves cut as separate strips
   const cells = [], cw = (w - 16) / cols, chh = (gBot - gTop - 8) / rows
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const x = x0 + 8 + c * cw, y = gTop + 6 + r * chh
-    out.append(cardR(x + 3, y + 3, cw - 6, chh - 6, '#1d110b', T.hair, rnd, { amp: 0.4, grain: 0.4 }))
+    out.append(cardR(x + 3, y + 3, cw - 6, chh - 6, '#4a2c1a', T.hair, rnd, { amp: 0.6, grain: 0.4 }))
     cells.push([x + 3, y + 3, cw - 6, chh - 6])
   }
   const div = g({})
-  for (let c = 0; c <= cols; c++) div.append(cardR(x0 + 8 + c * cw - 3.5, gTop + 2, 7, gBot - gTop - 2, vary(WOOD.walnut, rnd, 0.03), T.small, rnd, { amp: 0.4 }))
-  for (let r = 0; r <= rows; r++) {
-    const y = gTop + 6 + r * chh
-    div.append(cardR(x0 + 4, y - 3.5, w - 8, 7, vary(WOOD.walnut, rnd, 0.03), T.small, rnd, { amp: 0.4 }), cardR(x0 + 4, y - 4.5, w - 8, 2.6, WOOD.oak, T.hair, rnd, { amp: 0.3, grain: 0.5 }))
-  }
+  for (let c = 0; c <= cols; c++) div.append(cardR(x0 + 8 + c * cw - 3.5, gTop + 2, 7, gBot - gTop - 2, WOOD.walnut, T.small, rnd, { amp: 0.8 }))
+  for (let r = 0; r <= rows; r++) div.append(cardR(x0 + 4, gTop + 6 + r * chh - 3.5, w - 8, 7, WOOD.walnut, T.small, rnd, { amp: 0.8 }))
   out.append(div)
-  // the ledge, then the cupboard: a cork noticeboard on the left, a door on the right
-  const ledge = gBot + 4
-  out.append(cardR(x0 - 8, ledge, w + 16, 12, WOOD.walnut, T.mid, rnd), cardR(x0 - 9, ledge - 2, w + 18, 5, WOOD.oak, T.thin, rnd, { amp: 0.4 }))
-  const cTop = ledge + 16, cBot = floor - 18, nbW = w * 0.5
-  out.append(cardR(x0 + 10, cTop + 4, nbW, cBot - cTop - 8, WOOD.walnut, T.small, rnd), cardR(x0 + 16, cTop + 10, nbW - 12, cBot - cTop - 20, '#b98b5b', T.thin, rnd, { amp: 0.5, grain: 0.95 }))
-  const nb = [x0 + 16, cTop + 10, nbW - 12, cBot - cTop - 20]
-  let specks = ''
-  for (let i = 0; i < 46; i++) { const sx = nb[0] + 2 + rnd() * (nb[2] - 4), sy = nb[1] + 2 + rnd() * (nb[3] - 4); specks += `M${n1(sx)} ${n1(sy)}l.6 .4` }
-  out.append(line(specks, '#6f4b2c', 1.3, 0.6))
-  const dx = x0 + 18 + nbW, dw = x1 - 10 - dx
-  out.append(raised(dx, cTop + 4, dw, cBot - cTop - 8, WOOD.walnut, rnd, { inset: 5 }), knob(dx + 12, (cTop + cBot) / 2, 3),
-    labelHolder(dx + dw / 2 - 18, cTop + 16, 36, 13, rnd), text(dx + dw / 2, cTop + 25.6, 'Parcels', { size: 8, fill: WOOD.deep, italic: true }))
-  out.append(cardR(x0 - 6, floor - 20, w + 12, 12, WOOD.walnut, T.mid, rnd), cardR(x0 - 7, floor - 22, w + 14, 4, WOOD.oak, T.thin, rnd, { amp: 0.3 }))
-  for (const fx of [x0 + 4, x1 - 4]) out.append(card(blob([[fx - 8, floor - 9], [fx + 8, floor - 9], [fx + 7, floor], [fx - 7, floor]]), WOOD.deep, T.small, 0.6, [fx - 8, floor - 9, 16, 9]))
-  // brass number plates under each hole
-  cells.forEach(([x, y, cw2, ch2], i) => out.append(tilt(g({}, cardR(x + cw2 / 2 - 9, y + ch2 - 1, 18, 11, BRASS, T.thin, rnd, { amp: 0.3, grain: 0.4 }),
-    text(x + cw2 / 2, y + ch2 + 7.4, String(i + 1), { size: 8.5, weight: 600, fill: WOOD.deep })), x + cw2 / 2, y + ch2 + 4, (rnd() - 0.5) * 4)))
-  return { g: out, cells, ledge, noticeboard: nb }
+  out.append(cardR(x0 - 10, ledge, w + 20, 13, WOOD.oak, T.mid, rnd, { amp: 1 }))
+  for (const bx of [x0 + 26, x1 - 26]) out.append(card(`M${bx - 9} ${ledge + 12}L${bx + 9} ${ledge + 12}Q${bx + 9} ${ledge + 44} ${bx} ${ledge + 58}Q${bx - 3} ${ledge + 30} ${bx - 9} ${ledge + 12}Z`, WOOD.walnut, T.mid, 0.6, [bx - 9, ledge + 12, 18, 46]))
+  return { g: out, cells, ledge }
 }
 
 // what's lying in a pigeonhole: k = which kind of clutter
@@ -716,12 +584,12 @@ export function createPostcardStand({ x0, x1, top, floor, rows = 4, cols = 3, se
   const pTop = top, pBot = top + 54, uw = 13, bTop = pBot, bBot = floor - 30
   out.append(contact(cx, floor - 2, w * 0.56, 5, 0.6))
   // the back board, then the uprights standing in front of it
-  out.append(cardR(x0 + uw - 4, bTop - 2, w - 2 * uw + 8, bBot - bTop + 4, '#5b2530', T.huge, rnd, { grain: 0.9 }))
+  out.append(cardR(x0 + uw - 4, bTop - 2, w - 2 * uw + 8, bBot - bTop + 4, '#7a3436', T.huge, rnd, { grain: 0.9 }))
   for (const ux of [x0, x1 - uw]) out.append(cardR(ux, bTop - 4, uw, floor - bTop + 4, WOOD.walnut, T.big, rnd), cardR(ux + 3, bTop - 4, 4, floor - bTop + 4, WOOD.oak, T.hair, rnd, { amp: 0.3 }))
   // crown: an arched green board, a brass strip along its curve, the sign lettering, holly
   out.append(cardP(pedimentPts(x0 + 2, x1 - 2, pTop, pBot + 2, 36), GREEN, T.big, rnd, { amp: 0.6 }),
     stripCard(quadPts([x0 + 11, pTop + 30], [cx, pTop + 2], [x1 - 11, pTop + 30], 18), 2.4, BRASS, T.thin, rnd, 0.3))
-  out.append(text(cx, pTop + 32, 'Postcard', { size: 16, italic: true, fill: PAPER }), text(cx, pTop + 47, 'Gallery', { size: 12.5, italic: true, fill: '#e9cf8f', spacing: 1.5 }))
+  out.append(createStar({ x: cx, y: pTop + 34, size: 15, color: BRASS, faceted: true, depth: T.small, seed: seed + 2 }))
   for (const ux of [x0 + uw / 2, x1 - uw / 2]) out.append(cardC(ux, bTop - 8, 7, BRASS, T.small), cardC(ux - 1.6, bTop - 9.6, 3.4, BRASS_LT, T.hair))
   out.append(createHolly({ x: x0 + 22, y: pTop + 22, size: 16, rotation: -20, depth: T.small, seed: seed + 1 }))
   // feet
@@ -749,7 +617,6 @@ export function createBrowsingCounter({ x0, x1, topY, floor, seed = 91 }) {
   out.append(cardR(x0 + 4, floor - 14, x1 - x0 - 8, 14, WOOD.deep, T.mid, rnd))
   out.append(cardP([[x0 + 2, topY - 6], [x1 - 2, topY - 6], [x1 + 2, topY + 2], [x0 - 2, topY + 2]], shade(WOOD.oak, 0.05), T.small, rnd, { amp: 0.5 }),
     cardR(x0 - 3, topY + 1, x1 - x0 + 6, 13, WOOD.oak, T.big, rnd, { amp: 0.6 }))
-  out.append(labelHolder(cx - 36, topY + 30, 72, 18, rnd), text(cx, topY + 43, 'Postcards · 1d', { size: 9.5, fill: WOOD.deep, italic: true }))
   return out
 }
 
@@ -771,31 +638,28 @@ export function counterThings({ x0, x1, topY, seed = 92, tones }) {
 }
 
 export function createDesk({ x0, x1, topY, floor, seed = 101 }) {
+  // a big friendly desk: two tapered pedestals on bun feet, a curved apron between them, flat drawers
   const rnd = seeded(seed), out = g({ class: 'paper-obj desk' }), w = x1 - x0, cx = (x0 + x1) / 2
-  const top0 = topY - 22, lipB = topY + 16, ped = 188, kTop = lipB, kBot = floor - 14
-  const kx0 = x0 + 12 + ped + 10, kx1 = x1 - 12 - ped - 10, cd = 44
+  const top0 = topY - 22, lipB = topY + 16, ped = 188, kTop = lipB, kBot = floor - 16
+  const kx0 = x0 + 12 + ped, kx1 = x1 - 12 - ped, cd = 44
   out.append(contact(cx, floor - 1, w * 0.52, 6, 0.65))
-  // the kneehole's back panel, deep under the top; the pedestals stand in front of it
-  out.append(cardR(kx0 - 14, kTop, kx1 - kx0 + 28, kBot - kTop + 6, '#24150d', T.mid, rnd))
-  // the pedestals: each its own carcass, plinth and three drawers
+  out.append(cardR(kx0 - 6, kTop, kx1 - kx0 + 12, kBot - kTop, '#3a2416', T.mid, rnd, { amp: 1 }))
   for (const px of [x0 + 12, x1 - 12 - ped]) {
-    out.append(cardR(px, kTop - 4, ped, kBot - kTop + 6, WOOD.walnut, T.huge, rnd))
-    const dh = (kBot - kTop - 12) / 3
-    for (let i = 0; i < 3; i++) {
-      const y = kTop + 6 + i * dh
-      out.append(raised(px + 8, y + 3, ped - 16, dh - 6, WOOD.walnut, rnd, { inset: 6 }), pull(px + ped / 2, y + dh / 2 + 2, 26, rnd))
+    out.append(cardP([[px, kTop - 4], [px + ped, kTop - 4], [px + ped - 8, kBot], [px + 8, kBot]], WOOD.walnut, T.huge, rnd, { amp: 1.2 }))
+    const dh = (kBot - kTop - 16) / 2
+    for (let i = 0; i < 2; i++) {
+      const y = kTop + 8 + i * dh, inset = 16 + i * 3
+      out.append(raised(px + inset, y + 4, ped - 2 * inset, dh - 10, WOOD.walnut, rnd), knob(px + ped / 2, y + dh / 2, 3.4))
     }
-    out.append(cardR(px - 4, kBot, ped + 8, floor - kBot, WOOD.deep, T.mid, rnd), cardR(px - 5, kBot - 2, ped + 10, 4, WOOD.oak, T.thin, rnd, { amp: 0.3 }))
+    for (const fx of [px + 22, px + ped - 22]) out.append(card(blob([[fx - 13, kBot - 2], [fx + 13, kBot - 2], [fx + 10, floor], [fx - 10, floor]]), WOOD.deep, T.mid, 0.6, [fx - 13, kBot - 2, 26, floor - kBot + 2]))
   }
-  // the centre drawer hung under the top, with its brass plaque
-  out.append(cardR(kx0 - 8, kTop - 4, kx1 - kx0 + 16, cd + 14, WOOD.walnut, T.big, rnd), raised(kx0, kTop + 4, kx1 - kx0, cd, WOOD.walnut, rnd, { inset: 6 }))
-  out.append(cardR(cx - 56, kTop + 12, 112, 26, BRASS, T.small, rnd, { amp: 0.3, grain: 0.4 }), frameRing(cx - 52, kTop + 15, 104, 20, 1.2, shade(BRASS, -0.22), T.hair, rnd, 0.2),
-    text(cx, kTop + 30, 'Dispatch', { size: 15, italic: true, fill: WOOD.deep, weight: 600 }))
-  // the top: its surface seen from just above, a thick front edge glued over it
-  out.append(cardP([[x0 + 14, top0], [x1 - 14, top0], [x1, topY + 1], [x0, topY + 1]], '#8a5434', T.small, rnd, { amp: 0.6 }))
-  out.append(marks(x0 + 30, top0 + 2, x1 - 30, topY - 2, 'h', rnd, '#6a3d24', 9, 0.3))
-  out.append(cardP([[898, top0 + 3], [990, top0 + 3], [996, topY - 2], [892, topY - 2]].map(([px, py]) => [px - 800 + cx, py]), '#2f4a3a', T.hair, rnd, { amp: 0.3, grain: 0.7 }))
-  out.append(cardR(x0, topY, w, lipB - topY, '#6e3f26', T.big, rnd, { amp: 0.6 }), cardR(x0 - 1, topY - 1, w + 2, 4, shade('#8a5434', 0.06), T.hair, rnd, { amp: 0.3 }))
+  // the centre drawer, its apron cut in one long curve underneath
+  out.append(card(`M${kx0 - 4} ${kTop - 4}L${kx1 + 4} ${kTop - 4}L${kx1 + 4} ${kTop + cd + 6}Q${cx} ${kTop + cd + 34} ${kx0 - 4} ${kTop + cd + 6}Z`, WOOD.walnut, T.big, 0.7, [kx0 - 4, kTop - 4, kx1 - kx0 + 8, cd + 38]))
+  out.append(raised(kx0 + 20, kTop + 6, kx1 - kx0 - 40, cd - 6, WOOD.walnut, rnd), knob(cx, kTop + 6 + (cd - 6) / 2, 3.6))
+  // the top seen from just above, then its thick front edge
+  out.append(cardP([[x0 + 14, top0], [x1 - 14, top0], [x1, topY + 1], [x0, topY + 1]], WOOD.honey, T.small, rnd, { amp: 1 }))
+  out.append(cardP([[898, top0 + 3], [990, top0 + 3], [996, topY - 2], [892, topY - 2]].map(([px, py]) => [px - 800 + cx, py]), '#2f4a3a', T.hair, rnd, { amp: 0.6, grain: 0.7 }))
+  out.append(cardR(x0 - 4, topY, w + 8, lipB - topY, WOOD.oak, T.big, rnd, { amp: 1.2 }))
   out.append(createHolly({ x: x1 - 26, y: topY - 2, size: 22, rotation: 160, depth: T.small, seed: seed + 3 }))
   return { g: out, top0 }
 }
@@ -809,27 +673,35 @@ export function lamp(x, y) {
     cardR(-4, -84, 8, 74, shade(BRASS, -0.05), T.thin, rnd, { amp: 0.3, grain: 0.4 }),
     cardR(-3, -84, 2.6, 74, BRASS_LT, T.hair, rnd, { amp: 0.15, grain: 0.3 }),
     cardP([[-6, -82], [6, -82], [8, -90], [-8, -90]], BRASS, T.thin, rnd, { amp: 0.2, grain: 0.4 }),
-    stripCard(quadPts([0, -90], [0, -106], [-6, -110], 6), 3, BRASS, T.thin, rnd, 0.3),
-    card('M-52 -96Q-50 -120 -6 -124Q38 -120 40 -96Q-6 -90 -52 -96Z', '#1f6b4a', T.small, 0.5, [-52, -124, 92, 34]),
-    card('M-44 -100Q-42 -115 -6 -118Q30 -115 33 -100Q-6 -96 -44 -100Z', '#2f8a5f', T.hair, 0.4, [-44, -118, 77, 22]),
-    card('M-52 -96Q-6 -90 40 -96L40 -92Q-6 -86 -52 -92Z', '#ffe3a1', T.hair, 0, [-52, -96, 92, 10]),
-    stripCard([[32, -70], [32, -48]], 1, '#a88445', T.hair, rnd), cardC(32, -46, 2.4, BRASS, T.hair))
+    stripCard([[0, -90], [0, -110]], 3, BRASS, T.thin, rnd, 0.3),
+    // the shade, drawn off a centre at x -6, shifted to sit square on the stem
+    g({ transform: 'translate(6 0)' },
+      card('M-52 -96Q-50 -120 -6 -124Q38 -120 40 -96Q-6 -90 -52 -96Z', '#1f6b4a', T.small, 0.5, [-52, -124, 92, 34]),
+      card('M-44 -100Q-42 -115 -6 -118Q30 -115 33 -100Q-6 -96 -44 -100Z', '#2f8a5f', T.hair, 0.4, [-44, -118, 77, 22]),
+      card('M-52 -96Q-6 -90 40 -96L40 -92Q-6 -86 -52 -92Z', '#ffe3a1', T.hair, 0, [-52, -96, 92, 10]),
+      stripCard([[32, -70], [32, -48]], 1, '#a88445', T.hair, rnd), cardC(32, -46, 2.4, BRASS, T.hair)))
 }
 
-// the stamp book lying open on the desk: red leather cover, two pages of sleeves
-export function openAlbum({ w = 116, hh = 26, rnd = Math.random }) {
-  const out = g({}), lw = w / 2
-  out.append(contact(0, 1, lw + 6, 2.6))
-  out.append(cardP([[-lw - 6, 2], [-lw + 4, -hh - 3], [lw - 4, -hh - 3], [lw + 6, 2]], '#6f121c', T.thin, rnd, { amp: 0.4, grain: 0.7 }))
-  out.append(cardP([[-lw - 3, 0], [-lw + 6, -hh], [-2, -hh + 2], [-2, 1]], '#f4ecd9', T.thin, rnd, { amp: 0.3, grain: 0.5 }),
-    cardP([[lw + 3, 0], [lw - 6, -hh], [2, -hh + 2], [2, 1]], '#efe6d0', T.thin, rnd, { amp: 0.3, grain: 0.5 }))
-  const cols = ['#b3262d', '#2f5d8a', '#2f5d3c', '#a8781e', '#55407a', '#c0582a'], sl = g({ filter: cut(T.hair) })
-  for (let side = -1; side <= 1; side += 2) for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) {
-    const u = (c + 0.5) / 3, v = (r + 0.5) / 2, yy = -hh + 2 + v * (hh - 2), inset = (1 - v) * 9
-    const xx = side * (4 + inset * 0.3 + u * (lw - 8 - inset)), sw = 10 - (1 - v) * 1.5, sh = 6 + v * 3
-    sl.append(h('rect', { x: n1(xx - sw / 2), y: n1(yy - sh / 2), width: n1(sw), height: n1(sh), fill: (r + c + side) % 4 === 0 ? '#e6dcc4' : cols[(r * 3 + c + (side > 0 ? 3 : 0)) % 6] }))
+// the clerk's captain's chair pushed in at the desk, seen from behind: a low bowed back (kept under
+// the desk's brass plaque), spindles, the seat's back edge and splayed legs
+export function createChair({ cx, floor, w = 170, seatY, topY, seed = 105 }) {
+  const rnd = seeded(seed), out = g({ class: 'paper-obj chair' }), hw = w / 2
+  out.append(contact(cx, floor - 1, hw + 10, 5, 0.6))
+  // the front legs stand further in, under the desk: darker and shorter
+  for (const s of [-1, 1]) out.append(stripCard([[cx + s * (hw - 30), seatY + 12], [cx + s * (hw - 36), floor - 18]], 7, WOOD.deep, T.small, rnd))
+  out.append(cardR(cx - hw + 22, floor - 50, w - 44, 6, WOOD.walnut, T.small, rnd, { amp: 0.3 }))
+  for (const s of [-1, 1]) out.append(stripCard([[cx + s * (hw - 14), seatY + 10], [cx + s * (hw - 2), floor - 2]], 10, WOOD.oak, T.mid, rnd))
+  out.append(cardP([[cx - hw - 4, seatY], [cx + hw + 4, seatY], [cx + hw + 1, seatY + 16], [cx - hw - 1, seatY + 16]], WOOD.oak, T.big, rnd, { amp: 0.4 }),
+    cardR(cx - hw - 4, seatY - 3, w + 8, 4, WOOD.honey, T.hair, rnd, { amp: 0.3 }))
+  // the back: corner posts, five spindles, a bowed crest rail with a lit top edge
+  const end = topY + 14
+  for (const s of [-1, 1]) out.append(stripCard([[cx + s * (hw - 12), seatY], [cx + s * (hw - 4), end + 4]], 9, WOOD.oak, T.mid, rnd))
+  for (let i = 1; i <= 5; i++) {
+    const x = cx - hw + 12 + (i * (w - 24)) / 6
+    out.append(stripCard([[x, seatY], [x + (x - cx) * 0.05, topY + 8]], 4.5, WOOD.honey, T.thin, rnd))
   }
-  out.append(sl, line(`M0 1L0 ${-hh + 2}`, '#b6aa8c', 1.2))
+  const top = quadPts([cx - hw - 8, end], [cx, topY - 12], [cx + hw + 8, end]), bot = quadPts([cx - hw - 6, end + 14], [cx, topY + 2], [cx + hw + 6, end + 14])
+  out.append(cardP([...top, ...bot.reverse()], WOOD.oak, T.big, rnd, { amp: 0.3 }), stripCard(top.map(([x, y]) => [x, y + 2]), 3, WOOD.honey, T.hair, rnd))
   return out
 }
 
@@ -872,6 +744,18 @@ export function inkAndQuill() {
     card('M2 -28Q10 -60 30 -86Q26 -62 6 -30Z', '#f4efe4', T.thin, 0.4, [2, -86, 28, 58]),
     card('M2 -28Q16 -56 30 -86Q20 -56 4 -30Z', '#dcd4c2', T.hair, 0.3, [2, -86, 28, 58]))
 }
+// a vinyl record standing upright in a little wooden cradle (the room spins a live overlay over it)
+export function recordStand() {
+  const rnd = seeded(33)
+  return g({}, contact(0, 0, 44, 3),
+    cardR(-40, -10, 80, 10, WOOD.walnut, T.small, rnd, { amp: 0.4 }),
+    cardR(-30, -16, 6, 8, WOOD.dark, T.thin, rnd, { amp: 0.2 }), cardR(24, -16, 6, 8, WOOD.dark, T.thin, rnd, { amp: 0.2 }),
+    cardC(0, -48, 34, '#17141a', T.small, 0.35),
+    ...[28, 21, 15].map((r) => h('circle', { cx: 0, cy: -48, r, fill: 'none', stroke: '#2f2a35', 'stroke-width': 0.8 })),
+    cardC(0, -48, 11, POSTRED, T.hair, 0.5),
+    h('circle', { cx: 0, cy: -48, r: 1.8, fill: '#17141a' }))
+}
+
 export function mug() {
   const rnd = seeded(9)
   return g({}, contact(0, 0, 16, 2.2),
@@ -905,9 +789,9 @@ export function createPostBox({ x, floor, hh = 222, r = 46, seed = 111 }) {
   out.append(cardR(x - 26, sy - 5, 52, 10, '#140a0a', T.hair, rnd, { amp: 0.3, grain: 0.2 }),
     card(`M${x - 31} ${sy - 6}Q${x} ${sy - 15} ${x + 31} ${sy - 6}L${x + 31} ${sy - 3}L${x - 31} ${sy - 3}Z`, shade(POSTRED, 0.05), T.thin, 0.5, [x - 31, sy - 15, 62, 12]))
   out.append(cardR(x - r * 0.66, cap + 76, r * 1.32, floor - 34 - cap - 76, shade(POSTRED, -0.03), T.hair, rnd, { amp: 0.4, grain: 0.6 }))
-  out.append(cardR(x - 22, cap + 86, 44, 32, '#efe2c4', T.thin, rnd, { amp: 0.3, grain: 0.5 }), text(x, cap + 97, 'LETTERS', { size: 6.5, weight: 600, fill: '#2a1a1a', spacing: 1 }),
+  out.append(cardR(x - 22, cap + 86, 44, 32, '#efe2c4', T.thin, rnd, { amp: 0.3, grain: 0.5 }), text(x, cap + 97, 'LETTERS', { size: 6.5, fill: '#2a1a1a' }),
     line(`M${x - 16} ${cap + 104}l32 0M${x - 16} ${cap + 109}l24 0M${x - 16} ${cap + 114}l28 0`, '#4a3a2a', 0.8, 0.6))
-  out.append(createStar({ x, y: cap + 140, size: 10, color: BRASS, faceted: true, depth: T.thin, seed: seed + 2 }), text(x, cap + 166, 'POST', { size: 11, weight: 600, fill: '#e9cf8f', spacing: 2 }))
+  out.append(createStar({ x, y: cap + 140, size: 10, color: BRASS, faceted: true, depth: T.thin, seed: seed + 2 }), text(x, floor - 7, 'POST', { size: 11, weight: 600, fill: BRASS, spacing: 2 }))
   out.append(cardC(x, top + 4, 4, shade(POSTRED, -0.04), T.thin))
   out.append(createHolly({ x: x + 12, y: top + 16, size: 16, rotation: 20, depth: T.small, seed: seed + 4 }), bow(x - 10, top + 18, 11))
   return { g: out, slot: [x, sy], bounds: [x - r - 8, top, x + r + 8, floor] }
@@ -921,9 +805,64 @@ export function mailSack({ rnd = Math.random }) {
   out.append(card(blob([[16, -2], [26, -40], [24, -62], [36, -40], [40, -2]]), '#86775a', T.hair, 0.8, [16, -62, 24, 60]),
     card(blob([[-30, -4], [-34, -30], [-24, -56], [-22, -30], [-18, -4]]), '#a99a78', T.hair, 0.8, [-34, -56, 16, 52]))
   out.append(stripCard(quadPts([-14, -73], [0, -80], [20, -77], 8), 2.6, '#6a5a3e', T.hair, rnd))
-  out.append(text(0, -26, 'MAIL', { size: 13, weight: 600, fill: '#4a3a28', spacing: 2, op: 0.7 }))
+  out.append(text(0, -26, 'MAIL', { size: 13, fill: '#4a3a28', op: 0.7 }))
   for (let i = 0; i < 4; i++) out.append(rot(-12 + i * 9, -76 - (i % 2) * 4, -28 + i * 18, g({ filter: cut(T.thin) }, envelope({ w: 26, hh: 17, rnd, seal: i === 1 ? BERRY : null, color: ['#f3e7cf', '#e5d3ad', '#f6eedb', '#efdcb8'][i] }))))
   return out
+}
+
+// ---------------- the roof timbers and the things standing nearest you ----------------
+// rafters pitched down from the ridge and off behind the curtains, a sprig of holly tacked on each.
+// (No posts: at this depth a post slides across the postcard stand in its close-up.)
+export function createRafters({ x0, x1, seed = 201 }) {
+  const rnd = seeded(seed), out = g({ class: 'paper-obj rafters', filter: cut(T.huge) })
+  const y = (x) => 14 + (560 - x) * 0.397, th = 36
+  for (const right of [false, true]) {
+    const X = (x) => (right ? 1600 - x : x), end = right ? 1600 - x1 : x0
+    const side = g({})
+    side.append(cardP([[X(600), y(600)], [X(end), y(end)], [X(end), y(end) + th], [X(600), y(600) + th]], WOOD.walnut, T.big, rnd, { amp: 0.6 }),
+      cardP([[X(600), y(600)], [X(end), y(end)], [X(end), y(end) + 6], [X(600), y(600) + 6]], WOOD.oak, T.hair, rnd, { amp: 0.3 }))
+    side.append(createHolly({ x: X(380), y: y(380) + 12, size: 24, rotation: right ? 200 : -20, depth: T.small, seed: seed + (right ? 2 : 1) }))
+    out.append(side)
+  }
+  return out
+}
+
+// a snow globe on a little round side table, standing right at the front
+export function createSnowGlobeTable({ x, floor: F, seed = 191 }) {
+  const rnd = seeded(seed), out = g({ class: 'paper-obj side-table' }), top = F - 96, ell = (cx, cy, rx, ry) => `M${n1(cx - rx)} ${n1(cy)}a${n1(rx)} ${n1(ry)} 0 1 0 ${n1(2 * rx)} 0a${n1(rx)} ${n1(ry)} 0 1 0 ${n1(-2 * rx)} 0Z`
+  out.append(contact(x, F - 1, 70, 5, 0.6))
+  out.append(cardP([[x - 52, F], [x - 18, F - 24], [x + 18, F - 24], [x + 52, F]], WOOD.dark, T.mid, rnd, { amp: 0.4 }),
+    cardR(x - 9, top + 12, 18, F - top - 34, WOOD.walnut, T.mid, rnd, { amp: 0.3 }),
+    cardP([[x - 18, top + 32], [x + 18, top + 32], [x + 10, top + 50], [x - 10, top + 50]], WOOD.oak, T.thin, rnd, { amp: 0.3 }))
+  out.append(card(`M${x - 98} ${top}l0 14a98 18 0 0 0 196 0l0 -14Z`, WOOD.walnut, T.big, 0.7, [x - 98, top - 18, 196, 50]),
+    card(ell(x, top, 98, 18), WOOD.honey, T.thin, 0.8, [x - 98, top - 18, 196, 36]))
+  // the globe: a walnut base with a brass band, a little snowy scene, the glass over it
+  const gy = top - 26, r = 46, cy = gy - r + 8, glass = g({})
+  glass.append(cardP([[x - 46, top + 2], [x - 38, gy], [x + 38, gy], [x + 46, top + 2]], WOOD.dark, T.mid, rnd, { amp: 0.3 }),
+    cardR(x - 40, gy + 10, 80, 5, BRASS, T.hair, rnd, { amp: 0.2, grain: 0.4 }))
+  glass.append(piece(circ(x, cy, r), '#22395a', { grain: 0.3 }))
+  glass.append(piece(blob([[x - r + 4, gy - 4], [x - 30, gy - 24], [x, gy - 18], [x + 30, gy - 28], [x + r - 4, gy - 4]]), '#f1efe8', { grain: 0.4 }))
+  glass.append(g({ filter: cut(T.hair) },
+    piece(poly([[x - 16, gy - 20], [x - 16, gy - 40], [x + 14, gy - 40], [x + 14, gy - 20]]), '#a52a33', { grain: 0.5 }),
+    piece(poly([[x - 22, gy - 38], [x - 1, gy - 58], [x + 20, gy - 38]]), '#f1efe8', { grain: 0.4 }),
+    h('rect', { x: n1(x - 4), y: n1(gy - 34), width: 7, height: 8, fill: '#ffd98a' }),
+    piece(poly([[x + 30, gy - 22], [x + 38, gy - 50], [x + 46, gy - 22]]), C.pine, { grain: 0.5 }),
+    piece(poly([[x - 40, gy - 18], [x - 33, gy - 42], [x - 26, gy - 18]]), C.forest, { grain: 0.5 })))
+  for (let i = 0; i < 12; i++) {
+    const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * (r - 8)
+    if (cy + Math.sin(a) * d < gy - 20) glass.append(h('circle', { cx: n1(x + Math.cos(a) * d), cy: n1(cy + Math.sin(a) * d), r: n1(1.4 + rnd() * 1.4), fill: '#fff' }))
+  }
+  glass.append(piece(circ(x, cy, r), '#cfe3ee', { grain: 0, opacity: 0.22 }),
+    h('path', { d: `M${n1(x - r + 12)} ${n1(cy - 10)}a${r - 12} ${r - 12} 0 0 1 ${n1(r * 0.7)} ${n1(-(r - 22))}`, stroke: '#fff', 'stroke-width': 4, fill: 'none', opacity: 0.6, 'stroke-linecap': 'round' }),
+    h('path', { d: circ(x, cy, r), fill: 'none', stroke: '#e7f1f6', 'stroke-width': 1.6, opacity: 0.8 }))
+  out.append(g({ filter: cut(T.big) }, glass))
+  return out
+}
+
+// a lantern standing on the floor, its candle lit (the hanging lantern's body, scaled up, no chain)
+export function createFloorLantern({ x, floor: F, s = 2.6 }) {
+  return g({ class: 'paper-obj floor-lantern' }, contact(x, F - 1, 26 * s, 4, 0.55),
+    g({ transform: `translate(${n1(x)} ${n1(F - 28 * s)}) scale(${s})` }, hangingLantern(40)))
 }
 
 // a hanging lantern on a chain of little links (the chain runs up off the top of the stage)
@@ -952,7 +891,7 @@ export function hangingSign(w, label, { color = GREEN, len = 120, size = 17 } = 
     board(0, -3, w + 8, shade(color, -0.16), T.mid),
     board(0, 0, w, color, T.thin),
     ringCard(`M${n1(-w / 2 + 4)} 4L${n1(w / 2 - 4)} 4L${n1(w / 2 - 4)} 24Q0 36 ${n1(-w / 2 + 4)} 24Z` + `M${n1(-w / 2 + 6)} 6L${n1(w / 2 - 6)} 6L${n1(w / 2 - 6)} 22.6Q0 33.6 ${n1(-w / 2 + 6)} 22.6Z`, BRASS, T.hair, 0.3, [-w / 2, 4, w, 32]),
-    text(0, 21, label, { size, italic: true, fill: PAPER }))
+    label ? text(0, 21, label, { size, fill: PAPER }) : g({ transform: 'translate(0 17)', filter: cut(T.thin) }, envelope({ w: 38, hh: 22, rnd, color: PAPER, seal: null })))
 }
 
 // the tree's pot: a red tub with brass bands

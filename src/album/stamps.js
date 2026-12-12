@@ -6,8 +6,9 @@
 //   page 3     kind acts       page 4  secret words
 //   page 5     doodles         page 6  guest artists
 //
-// `got` holds the collected copy (date, serial, who it came from). A slot without `got` is
-// shown as an empty sleeve with a pencilled outline.
+// `got` is the collected copy (date, serial, who it came from), read live from your collection
+// (lib/collection.js). A slot without `got` is shown as an empty sleeve with a pencilled outline.
+import { owned } from '../lib/collection'
 
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII']
 
@@ -56,36 +57,31 @@ const DOODLES = [
 // Finished stamp art, by day. Drop a 4:5 image in public/art/stamps/ and list it here.
 const FACES = { 2: 'art/stamps/day-02.jpg' }
 
-const pad = (n) => String(n).padStart(4, '0')
 const date = (d) => new Date(2026, 11, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-const FROM = ['Asha', 'you', 'Leo', 'Mira', 'Sam', 'you', 'Noor', 'Kabir', 'Elle']
 
 function make() {
   const slots = []
   DAYS.forEach(([line, motif, ink, style, note], i) => {
     const n = i + 1
-    const open = n <= 9 // dummy: days 10-12 not here yet
     slots.push({
       id: `day-${n}`, set: 'Day stamps', name: line, short: `Day ${ROMAN[i]}`, value: ROMAN[i],
       motif, ink, style, note, art: n === 1 ? 'art/day-01.jpg' : null,
       // finished stamp artwork (portrait 4:5, full bleed); the perforated paper edge is added in code
       face: FACES[n] || null, artist: FACES[n] ? 'Mayank' : null,
       how: `Comes on every card sent on day ${n}, ${date(13 + n)}.`,
-      hint: `Opens on ${date(13 + n)}.`,
-      got: open ? { date: date(13 + n), serial: pad(37 + n * 113), of: 'day', from: FROM[i % FROM.length] } : null,
+      hint: `Opens on ${date(13 + n)}. Visit that day to collect it.`,
     })
   })
-  const add = (list, set, prefix, gotMask, hintText) => list.forEach(([name, motif, ink, how, note], i) => {
+  const add = (list, set, prefix, hintText) => list.forEach(([name, motif, ink, how, note], i) => {
     slots.push({
       id: `${prefix}-${i + 1}`, set, name, short: name, value: set === 'Doodles' ? '✎' : '★',
       motif, ink, style: i % 2 ? 'cream' : 'solid', note, how, hint: hintText(how),
       secret: set === 'Secret words' || set === 'Doodles' ? (set === 'Doodles' ? 'A secret doodle' : 'A secret word') : null,
-      got: gotMask[i] ? { date: date(14 + ((i * 3) % 9)), serial: pad(12 + i * 71), from: FROM[(i + 3) % FROM.length] } : null,
     })
   })
-  add(KIND, 'Kind acts', 'kind', [1, 1, 1, 0, 1, 0], (how) => how)
-  add(WORDS, 'Secret words', 'word', [1, 0, 1, 1, 0, 0], () => 'Somebody has to write the right words on a card.')
-  add(DOODLES, 'Doodles', 'doodle', [1, 1, 0, 1, 0, 0], () => 'Try drawing something next to your name.')
+  add(KIND, 'Kind acts', 'kind', (how) => how)
+  add(WORDS, 'Secret words', 'word', () => 'Somebody has to write the right words on a card.')
+  add(DOODLES, 'Doodles', 'doodle', () => 'Try drawing something next to your name.')
 
   // Guest artists. The first one is reserved for the snail mail club stamp.
   slots.push({
@@ -95,15 +91,15 @@ function make() {
     note: 'A guest stamp, drawn by a friend who runs a snail mail club. Placeholder art until theirs arrives.',
     how: 'Featured guest stamp. Comes on cards sent during the guest week.',
     hint: 'Coming soon.',
-    got: { date: date(20), serial: pad(7), from: 'the club' },
   })
   for (let i = 2; i <= 6; i++) {
     slots.push({
       id: `guest-${i}`, set: 'Guest stamps', name: 'Guest stamp', short: 'Guest stamp', value: 'G',
       motif: 'envelope', ink: '#6a6f80', style: 'cream', guest: true, note: 'A space for the next guest artist.',
-      how: 'Not announced yet.', hint: 'An empty sleeve for a future guest artist.', got: null,
+      how: 'Not announced yet.', hint: 'An empty sleeve for a future guest artist.',
     })
   }
+  slots.forEach((s) => Object.defineProperty(s, 'got', { get: () => owned()[s.id] || null, enumerable: true }))
   return slots
 }
 

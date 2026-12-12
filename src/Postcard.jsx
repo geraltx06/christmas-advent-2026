@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { CARD, FIELDS, FIELD_KEYS, SLOTS, FACES, STOCK, RELIEF, drawStock, drawField, drawStampFace, drawPlaceholderArt, zoneAt, image } from './lib/card'
+import { CARD, FIELDS, FIELD_KEYS, SLOTS, STOCK, RELIEF, drawStock, drawField, drawStampFace, drawPostmark, drawPlaceholderArt, zoneAt, image } from './lib/card'
 import { CARD_W as W, CARD_H as H, bend, bendZ, cardMaterial } from './lib/bend'
+import { stampImage } from './album/stampImage'
 
 // Landscape card, 16:9 like the design. One unit = 2000 design px; card is 1.6 x 0.9.
 export { W, H }
@@ -60,53 +61,59 @@ const canvas = (w = 2, h = 2) => Object.assign(document.createElement('canvas'),
 
 // ---------- stamps: stuck on, peeled off ----------
 const STAMP_K = 2
-function Stamps({ stamps, editable, ctrl, onPeel, tapGuard, hover }) {
+function Stamps({ stamps, day, fontsReady, editable, ctrl, onPeel, tapGuard, hover }) {
   const { gl } = useThree()
   const meshes = useRef([])
   const set = useMemo(() => {
-    const c = canvas()
-    const size = drawStampFace(c, null, STAMP_K)
-    const map = tex(c, gl)
-    map.premultiplyAlpha = true
+    const size = drawStampFace(canvas(), null, STAMP_K)
     const base = new THREE.PlaneGeometry(size.w * U, size.h * U, 6, 8)
     return {
-      c, map, size, base,
+      size, base,
       slots: SLOTS.map((s, i) => {
+        // each slot has its own face: the postmark falls differently on each stamp
+        const c = canvas()
+        drawStampFace(c, null, STAMP_K)
+        const map = tex(c, gl)
+        map.premultiplyAlpha = true
         const geo = base.clone()
         const mat = cardMaterial(new THREE.MeshStandardMaterial({
           map, transparent: true, depthWrite: false, premultipliedAlpha: true, roughness: 0.8, metalness: 0,
           envMapIntensity: 0, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 - i,
         }), { unpremultiply: true, sharpen: -0.4 })
-        return { geo, mat, p: 0, v: 0, shown: -1, s }
+        return { c, map, geo, mat, p: 0, v: 0, shown: -1, s }
       }),
       m: new THREE.Matrix4(), t: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(),
       v: new THREE.Vector3(), sc: new THREE.Vector3(), nm: new THREE.Matrix3(),
     }
   }, [gl])
 
-  // draw the face once its picture is in (only the cat for now)
+  // each slot shows the stamp stuck there, postmarked for the day. An emptied slot keeps its old
+  // face, so a peeled stamp lifts away as itself.
+  const ids = stamps.join()
   useEffect(() => {
-    const img = image(FACES.c)
     let live = true
-    img.ready.then(() => {
-      if (!live) return
-      drawStampFace(set.c, img, STAMP_K)
-      set.map.needsUpdate = true
+    set.slots.forEach((sl, i) => {
+      if (!stamps[i]) return
+      stampImage(stamps[i]).then((img) => {
+        if (!live) return
+        drawStampFace(sl.c, img, STAMP_K, { day, slot: sl.s })
+        sl.map.needsUpdate = true
+      })
     })
     return () => { live = false }
-  }, [set])
+  }, [set, day, fontsReady, ids]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // first render: stamps already on the card sit there without animating in
   const first = useRef(true)
   useEffect(() => {
-    if (first.current) set.slots.forEach((sl, i) => { sl.p = stamps[i] !== '0' ? 1 : 0 })
+    if (first.current) set.slots.forEach((sl, i) => { sl.p = stamps[i] ? 1 : 0 })
     first.current = false
   }, [stamps, set])
 
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 1 / 30)
     set.slots.forEach((sl, i) => {
-      const target = stamps[i] !== '0' ? 1 : 0
+      const target = stamps[i] ? 1 : 0
       // springy: a stamp slaps down with a little give, and lifts away when peeled
       if (reduced) { sl.p = target; sl.v = 0 } else {
         sl.v += ((target - sl.p) * 260 - sl.v * (target ? 20 : 26)) * dt
@@ -148,11 +155,11 @@ function Stamps({ stamps, editable, ctrl, onPeel, tapGuard, hover }) {
     <mesh key={i} ref={(m) => { meshes.current[i] = m }} geometry={sl.geo} material={sl.mat} renderOrder={3 + i}
       frustumCulled={false}
       onClick={tapGuard((e) => {
-        if (stamps[i] === '0') return false // empty slot: let the tap fall through to the card
+        if (!stamps[i]) return false // empty slot: let the tap fall through to the card
         if (!editable) { ctrl.flip(); return }
         onPeel(i)
       })}
-      onPointerMove={(e) => { if (stamps[i] !== '0' && editable) { e.stopPropagation(); hover('pointer') } }} />
+      onPointerMove={(e) => { if (stamps[i] && editable) { e.stopPropagation(); hover('pointer') } }} />
   ))
 }
 
@@ -211,12 +218,14 @@ export default function Postcard({ card, day, ctrl, fontsReady, editing, editabl
     const stock = image(STOCK)
     stock.ready.then(() => {
       if (!live) return
-      drawStock(T_.writingCanvas.getContext('2d'), stock)
+      const ctx = T_.writingCanvas.getContext('2d')
+      drawStock(ctx, stock)
+      drawPostmark(ctx, day)
       T_.writing.needsUpdate = true
       setReady((r) => ({ ...r, stock: true }))
     })
     return () => { live = false }
-  }, [T_, fontsReady])
+  }, [T_, day, fontsReady])
 
   // art side: the day's artwork, or a labelled slot. A new picture gets a new GPU texture (its
   // storage is sized once), and the old one is let go.
@@ -357,7 +366,7 @@ export default function Postcard({ card, day, ctrl, fontsReady, editing, editabl
   const hoverWriting = (e) => {
     if (!editable || ctrl.drag) return
     const z = zoneAt(...uvPx(e))
-    hover(z === 'stamps' ? (card.s.includes('0') ? 'pointer' : null) : 'text')
+    hover(z === 'stamps' ? (card.s.includes(null) ? 'pointer' : null) : 'text')
   }
   const none = () => null
 
@@ -367,7 +376,7 @@ export default function Postcard({ card, day, ctrl, fontsReady, editing, editabl
       <mesh geometry={geos.writing} material={mats.writing} onClick={onWriting} onPointerMove={hoverWriting} onPointerOut={() => hover(null)} />
       <mesh geometry={geos.edge} material={mats.edge} raycast={none} />
       {FIELD_KEYS.map((k) => <mesh key={k} geometry={geos.fields[k]} material={mats.fields[k]} renderOrder={2} raycast={none} />)}
-      <Stamps stamps={card.s} editable={editable} ctrl={ctrl} onPeel={onPeel} tapGuard={tapGuard} hover={hover} />
+      <Stamps stamps={card.s} day={day} fontsReady={fontsReady} editable={editable} ctrl={ctrl} onPeel={onPeel} tapGuard={tapGuard} hover={hover} />
       <mesh ref={caret} material={mats.caret} rotation={[0, Math.PI, 0]} renderOrder={8} raycast={none} visible={false}>
         <planeGeometry args={[1, 1]} />
       </mesh>

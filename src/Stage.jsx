@@ -1,13 +1,8 @@
 import { Suspense, useEffect, useMemo, useRef } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
-import { Environment, Lightformer } from '@react-three/drei'
-import { EffectComposer, Bloom, DepthOfField, ToneMapping, Vignette } from '@react-three/postprocessing'
-import { ToneMappingMode } from 'postprocessing'
 import * as THREE from 'three'
 import Postcard from './Postcard'
-import World from './World'
 import Diorama, { PaperMailbox } from './Diorama'
-import { PAPER } from './lib/scene'
 
 const TAN = Math.tan(THREE.MathUtils.degToRad(15))
 
@@ -48,7 +43,19 @@ export default function Stage({ ctrl, children, paused, cardHidden = false, ...c
     const move = (e) => {
       const c = ctrl
       const now = performance.now()
-      const dx = e.clientX - c.lx, dy = e.clientY - c.ly
+      // a press only grabs the card once it travels past a tap: a click or a resting finger
+      // used to turn it a hair and flex the paper on every stray pixel
+      if (!c.drag) {
+        if (Math.hypot(e.clientX - c.x0, e.clientY - c.y0) < 6) return
+        c.drag = true; c.lx = e.clientX; c.ly = e.clientY; c.lt = now
+        // one axis per grab: turn sideways or tip up/down, never both, so it never ends up askew
+        c.axis = Math.abs(e.clientX - c.x0) >= Math.abs(e.clientY - c.y0) ? 'y' : 'x'
+        c.vy = 0; c.vx = 0
+        el.style.cursor = ''
+        el.classList.add('grabbing')
+        return
+      }
+      const dx = c.axis === 'y' ? e.clientX - c.lx : 0, dy = c.axis === 'x' ? e.clientY - c.ly : 0
       const dt = Math.max(8, now - c.lt) / 1000
       c.ry += dx * 0.0095
       c.rx = THREE.MathUtils.clamp(c.rx + dy * 0.006, -0.9, 0.9)
@@ -58,19 +65,18 @@ export default function Stage({ ctrl, children, paused, cardHidden = false, ...c
     }
     const up = () => {
       const c = ctrl
-      c.drag = false
-      if (performance.now() - c.lt > 90) { c.vy = 0; c.vx = 0 }
-      c.ty = Math.round((c.ry + c.vy * 0.22) / Math.PI) * Math.PI
+      if (c.drag) {
+        c.drag = false
+        if (performance.now() - c.lt > 90) { c.vy = 0; c.vx = 0 }
+        c.ty = Math.round((c.ry + c.vy * 0.22) / Math.PI) * Math.PI
+      }
       el.classList.remove('grabbing')
       window.removeEventListener('pointermove', move)
     }
     const down = (e) => {
       if (e.button > 0 || ctrl.flight > 0.01 || ctrl.lifted || ctrl.away) return
       const c = ctrl
-      el.style.cursor = ''
-      c.drag = true; c.lx = c.x0 = e.clientX; c.ly = c.y0 = e.clientY; c.lt = performance.now()
-      c.vy = 0; c.vx = 0
-      el.classList.add('grabbing')
+      c.x0 = e.clientX; c.y0 = e.clientY
       window.addEventListener('pointermove', move)
       window.addEventListener('pointerup', up, { once: true })
     }
@@ -116,55 +122,25 @@ export default function Stage({ ctrl, children, paused, cardHidden = false, ...c
 
   return (
     <div className={`stage ${cardHidden ? 'card-hidden' : ''}`} ref={wrap}>
-      {PAPER && <Diorama ctrl={ctrl} />}
+      <Diorama ctrl={ctrl} />
       <Canvas
         className="card-canvas"
         frameloop={paused ? 'never' : 'always'}
-        shadows={!PAPER}
         dpr={[1, 2]}
         camera={{ fov: 30, position: [0, 0.22, 4], near: 0.1, far: 60 }}
-        gl={PAPER ? { alpha: true, antialias: true, powerPreference: 'high-performance' } : { antialias: false, powerPreference: 'high-performance' }}
-        onCreated={(state) => { if (PAPER) state.gl.toneMapping = THREE.NeutralToneMapping; if (import.meta.env.DEV) window.__r3f = state }}
+        gl={{ alpha: true, antialias: true, powerPreference: 'high-performance' }}
+        onCreated={(state) => { state.gl.toneMapping = THREE.NeutralToneMapping; if (import.meta.env.DEV) window.__r3f = state }}
         onPointerMissed={missed}
       >
         <Rig ctrl={ctrl} />
-        {PAPER ? (
-          // soft room light from the upper left, balanced so a card facing you shows the design's
-          // own colours (card materials skip tone mapping) and only shades as it turns away
-          <>
-            <hemisphereLight args={['#ffffff', '#b9b8b6', 1.64]} />
-            <directionalLight position={[-2.5, 3, 6]} intensity={2.15} color="#ffffff" />
-          </>
-        ) : (<>
-        {/* night: cool moonlight from behind as the key, warm lamplight only on the card in your hands */}
-        <hemisphereLight args={['#6d86c6', '#1a2236', 0.35]} />
-        <directionalLight
-          position={[-2, 7, -9]} intensity={1.4} color="#a9c1ff" castShadow
-          shadow-mapSize={[2048, 2048]} shadow-bias={-0.0003} shadow-normalBias={0.02}
-          shadow-camera-left={-5} shadow-camera-right={5} shadow-camera-top={5} shadow-camera-bottom={-5}
-          shadow-camera-near={1} shadow-camera-far={30}
-        />
-        <spotLight position={[-1.6, 2.2, 5.2]} angle={0.32} penumbra={0.9} intensity={65} color="#ffd9a8" />
-        </>)}
-        {/* the night scene's reflections; the paper card is lit by the two lights alone */}
-        {!PAPER && <Environment resolution={256} frames={1}>
-          <color attach="background" args={['#05080f']} />
-          <Lightformer form="circle" intensity={4} color="#c9d8ff" position={[-1, 6, -10]} scale={3} />
-          <Lightformer intensity={0.5} color="#5d7bc4" position={[0, 6, 0]} rotation-x={Math.PI / 2} scale={[20, 20, 1]} />
-          <Lightformer intensity={1.2} color="#ffb36b" position={[-5, 0, 0]} rotation-y={Math.PI / 2} scale={[3, 3, 1]} />
-          <Lightformer intensity={0.6} color="#ffe2b8" position={[0, 1, 5]} scale={[4, 2, 1]} />
-          <Lightformer intensity={0.35} color="#dfe8ff" position={[0, -4, 0]} rotation-x={-Math.PI / 2} scale={[20, 20, 1]} />
-        </Environment>}
+        {/* soft room light from the upper left, balanced so a card facing you shows the design's
+            own colours (card materials skip tone mapping) and only shades as it turns away */}
+        <hemisphereLight args={['#ffffff', '#b9b8b6', 1.64]} />
+        <directionalLight position={[-2.5, 3, 6]} intensity={2.15} color="#ffffff" />
         <Suspense fallback={null}>
-          {PAPER ? <PaperMailbox ctrl={ctrl} /> : <World ctrl={ctrl} />}
+          <PaperMailbox ctrl={ctrl} />
           <Postcard ctrl={ctrl} {...cardProps} />
         </Suspense>
-        {!PAPER && <EffectComposer multisampling={4}>
-          <DepthOfField target={[0, 0, 0]} focusRange={7} bokehScale={2} />
-          <Bloom mipmapBlur luminanceThreshold={1} intensity={0.85} radius={0.72} />
-          <ToneMapping mode={ToneMappingMode.NEUTRAL} />
-          <Vignette offset={0.32} darkness={0.55} />
-        </EffectComposer>}
       </Canvas>
       {children}
     </div>

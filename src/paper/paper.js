@@ -1,8 +1,6 @@
 // Paper-cut building blocks: dyed-paper colours, an SVG element helper, cut paths,
 // the shared defs (grain, glows, cut-paper shadow filters) and the layer container.
-import { seeded } from '../lib/foliage'
 
-export { seeded }
 export const NS = 'http://www.w3.org/2000/svg'
 export const VIEW = { w: 1600, h: 900 } // every scene layer shares this viewBox
 
@@ -278,4 +276,13 @@ export async function rasterize(L, box, wpx, hpx, dpr, prepare) {
   // swap in one go so a resize never shows a half-drawn layer
   L.canvas.width = c.width; L.canvas.height = c.height
   L.canvas.getContext('2d').drawImage(c, 0, 0)
+}
+
+// a small repeatable random source, so the same seed always cuts the same paper
+export function seeded(seed = 7) {
+  let s = seed
+  return () => {
+    s = (Math.imul(s ^ (s >>> 15), 2246822519) + 0x6d2b79f5) | 0
+    return ((s >>> 0) % 100000) / 100000
+  }
 }

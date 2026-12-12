@@ -5,6 +5,10 @@ PICTURE the 3D card in a night garden: lit tree, candy-cane mailbox, falling sno
 COLOUR  night blue ground, paper white, holly red accent, lantern gold
 TYPE    Fraunces for print, Caveat for handwriting, Instrument Sans for controls
 */
+
+/* the handwriting on the card */
+@font-face { font-family: Doodle; src: url('./fonts/doodle.ttf') format('truetype'); font-display: block }
+
 :root {
   color-scheme: light dark;
   --night: #0d1730;
@@ -108,9 +112,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--gold); outl
     radial-gradient(circle at 42% 70%, #fff 0 1px, transparent 1.6px), linear-gradient(#18294a, #3c5a80 70%, #dfe7f0 70%);
   box-shadow: 0 6px 14px rgba(0, 0, 0, .5), inset 0 0 6px rgba(0, 0, 0, .4) }
 
-.back-btn { position: absolute; top: 84px; left: 20px; min-height: 40px; padding: 0 16px 0 12px; border-radius: 999px; z-index: 3;
-  border: 1px solid rgba(233, 210, 160, .35); background: rgba(34, 20, 11, .78); color: #f3e7cf; font: italic 15px Fraunces, Georgia, serif;
-  cursor: pointer; display: flex; align-items: center; gap: 8px; animation: fade-in .5s .3s both; -webkit-tap-highlight-color: transparent }
+.back-btn { position: absolute; top: 84px; left: 20px; width: 40px; height: 40px; padding: 0; justify-content: center; border-radius: 999px; z-index: 3;
+  border: 1px solid rgba(233, 210, 160, .35); background: rgba(34, 20, 11, .78); color: #f3e7cf; font: 20px Fraunces, Georgia, serif;
+  cursor: pointer; display: flex; align-items: center; animation: fade-in .5s .3s both; -webkit-tap-highlight-color: transparent }
 .back-btn:active { transform: scale(.97) }
 
 /* the caption card for a department you are looking at */
@@ -141,6 +145,19 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--gold); outl
   .brand { max-width: calc(100% - 180px) }
   .brand .sub { font-size: 13.5px; line-height: 1.25 }
 }
+/* your stamps, laid out on a slip to pick from (it borrows the department slip's paper) */
+.stamp-drawer { width: min(520px, calc(100% - 28px)); animation-delay: 0s }
+.stamp-drawer .tray { display: flex; gap: 10px; overflow-x: auto; padding: 4px 2px 10px; margin: 6px 0 8px; scroll-snap-type: x mandatory }
+.stamp-drawer .pick { flex: 0 0 76px; scroll-snap-align: start; border: 0; padding: 0; background: none; cursor: pointer; color: #2a2418;
+  font: 600 11.5px/1.2 "Instrument Sans", system-ui, sans-serif; text-align: center; transition: transform .2s cubic-bezier(.2, .9, .25, 1.2) }
+.stamp-drawer .pick .art { display: block; width: 76px; height: 95px; margin-bottom: 5px; filter: drop-shadow(0 3px 4px rgba(60, 40, 20, .3)) }
+.stamp-drawer .pick:nth-child(odd) .art { transform: rotate(-2deg) }
+.stamp-drawer .pick:nth-child(even) .art { transform: rotate(1.5deg) }
+@media (hover: hover) { .stamp-drawer .pick:not(:disabled):hover { transform: translateY(-4px) } }
+.stamp-drawer .pick:disabled { cursor: default; opacity: .4 }
+.stamp-drawer .l { margin: 0 }
+.hint.gift { background: #f3e7cf; color: #2a2418; font-style: normal }
+
 @keyframes fade-in { from { opacity: 0 } to { opacity: 1 } }
 @media (prefers-reduced-motion: reduce) { .dept-slip, .dept-bar, .back-btn { animation: none } }
 .fps-meter { position: fixed; left: 8px; bottom: 8px; z-index: 99; padding: 3px 8px; border-radius: 6px; background: rgba(0, 0, 0, .7); color: #9f9; font: 12px ui-monospace, monospace; pointer-events: none }
