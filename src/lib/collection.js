@@ -17,6 +17,23 @@ export const owned = () => {
 }
 export const has = (id) => !!owned()[id]
 
+// Which stamps have had their unwrapping played. Kept apart from the book, which the server replaces:
+// a stamp can leave the book and come back, but its present only ever opens once.
+// ponytail: per browser, like the visitor's account itself; use user_stamps.seen_at once an account
+// can be opened on a second device
+const SEEN = 'twelve-days-revealed'
+let seen = null
+// visitors from before this list existed have already unwrapped whatever is in their book
+try { if (!localStorage.getItem(SEEN)) localStorage.setItem(SEEN, JSON.stringify(Object.keys(owned()))) } catch { /* private mode */ }
+export function firstReveal(ids) {
+  try { seen = JSON.parse(localStorage.getItem(SEEN)) || seen } catch { /* private mode: kept for this visit */ }
+  const done = new Set(seen)
+  const fresh = [...new Set(ids)].filter((id) => !done.has(id))
+  seen = [...done, ...fresh]
+  if (fresh.length) try { localStorage.setItem(SEEN, JSON.stringify(seen)) } catch { /* private mode */ }
+  return fresh
+}
+
 const today = () => new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 // gives you any of `ids` you don't have yet; returns the new ones
 export function earn(ids) {
@@ -55,5 +72,5 @@ export function sync(stamps) {
 
 if (import.meta.env.DEV && typeof window !== 'undefined') {
   // try the drawer with more stamps: __stamps.earn(['day-2', 'day-3']), __stamps.reset()
-  window.__stamps = { earn, owned, reset: () => { cache = {}; localStorage.removeItem(KEY) } }
+  window.__stamps = { earn, owned, reset: () => { cache = {}; seen = null; localStorage.removeItem(KEY); localStorage.removeItem(SEEN) } }
 }

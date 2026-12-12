@@ -61,7 +61,7 @@ export async function POST(req) {
   const b = await body(req)
   const card = {
     nonce: String(b.nonce || ''), day: Number(b.day), tz: clean(b.tz, 64) || 'UTC',
-    to: clean(b.to, 24), from: clean(b.from, 24), message: clean(b.message, 220),
+    to: clean(b.to, 24), from: clean(b.from, 24), message: clean(b.message, 600),
     stamps: Array.isArray(b.stamps) ? [...new Set(b.stamps.filter((s) => typeof s === 'string').map((s) => s.slice(0, 20)))] : [],
     parentId: isId(b.parentId) ? b.parentId : null,
   }

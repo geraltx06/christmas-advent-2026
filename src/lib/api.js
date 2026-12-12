@@ -26,7 +26,12 @@ async function token() {
 
 export const tz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone } catch { return 'UTC' } }
 
+// the admin page's stage (/?director): a private copy of the app it can direct, always offline so
+// nothing played there is ever saved
+export const DIRECTOR = new URLSearchParams(location.search).has('director')
+
 export async function api(path, { method = 'POST', body } = {}) {
+  if (DIRECTOR) throw Object.assign(new Error('offline'), { code: 'offline' })
   let res, data
   try {
     const t = await token()

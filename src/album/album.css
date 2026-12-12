@@ -190,8 +190,9 @@
 
 /* ---------- inspect ---------- */
 .inspect { position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 64px 0 24px;
-  background: rgba(6, 8, 16, calc(.84 * var(--fade, 1))); animation: album-in .3s ease both; touch-action: none; user-select: none; -webkit-user-select: none; overflow: hidden; transition: background .45s }
-.inspect.closing { background: rgba(6, 8, 16, 0) }
+  background: rgba(6, 8, 16, calc(.5 * var(--fade, 1))); -webkit-backdrop-filter: blur(7px); backdrop-filter: blur(7px);
+  animation: album-in .3s ease both; touch-action: none; user-select: none; -webkit-user-select: none; overflow: hidden; transition: background .45s, backdrop-filter .45s, -webkit-backdrop-filter .45s }
+.inspect.closing { background: rgba(6, 8, 16, 0); -webkit-backdrop-filter: blur(0); backdrop-filter: blur(0) }
 .inspect.closing .tag, .inspect.closing .card:not(.main), .inspect.closing .close { opacity: 0; transition: opacity .25s }
 .inspect .close { position: absolute; top: max(12px, env(safe-area-inset-top)); left: 14px }
 .inspect-stage { position: relative; width: 100%; flex: none }
@@ -200,12 +201,12 @@
 .card:not(.main) { opacity: .5 }
 .card.main { cursor: default }
 .lift, .tilt { width: 100%; height: 100% }
-.tilt { position: relative; transform: perspective(900px); transition: transform .25s ease-out; will-change: transform }
+.tilt { position: relative; transform: perspective(900px); transition: transform .25s ease-out } /* no will-change: it freezes the picture at its starting (tiny) size and stretches it blurry */
 /* a soft shadow box under the stamp instead of a drop-shadow filter, which would repaint as it tilts */
 .tilt::before { content: ""; position: absolute; inset: 5% 4% 1%; border-radius: 3px; box-shadow: 0 20px 30px rgba(0, 0, 0, .55), 0 6px 10px rgba(0, 0, 0, .3) }
 .tilt > svg { position: relative }
 .sheen { position: absolute; inset: 6%; pointer-events: none; overflow: hidden }
-.sheen i { position: absolute; inset: 0 -60%; background: linear-gradient(115deg, transparent 38%, rgba(255, 255, 255, .22) 48%, transparent 58%); transition: transform .25s ease-out; will-change: transform }
+.sheen i { position: absolute; inset: 0 -60%; background: linear-gradient(115deg, transparent 38%, rgba(255, 255, 255, .22) 48%, transparent 58%); transition: transform .25s ease-out }
 .ghost-big { width: 100%; height: 100%; border: 2px dashed rgba(255, 255, 255, .3); border-radius: 6px; display: grid; place-content: center; justify-items: center; gap: 8px; color: rgba(255, 255, 255, .55) }
 .ghost-big .q { font: 600 64px/1 Fraunces, Georgia, serif }
 .ghost-big .cap { font: 600 12px "Instrument Sans", system-ui, sans-serif; letter-spacing: .2em; text-transform: uppercase }

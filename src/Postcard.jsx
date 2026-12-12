@@ -1,12 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { CARD, FIELDS, FIELD_KEYS, SLOTS, STOCK, RELIEF, drawStock, drawField, drawStampFace, drawPostmark, drawPlaceholderArt, zoneAt, image, WARMTH } from './lib/card'
+import { CARD, FIELDS, paper, FIELD_KEYS, SLOTS, STOCK, RELIEF, drawStock, drawField, drawStampFace, drawPostmark, drawPlaceholderArt, zoneAt, image, WARMTH } from './lib/card'
 import { CARD_W as W, CARD_H as H, bend, bendZ, cardMaterial } from './lib/bend'
 import { stampImage } from './album/stampImage'
-import { small } from './lib/device'
+import { small, portrait } from './lib/device'
+import { drawPortraitArt } from './lib/portraitArt'
 
-// Landscape card, 16:9 like the design. One unit = 2000 design px; card is 1.6 x 0.9.
+// Landscape card, 16:9 like the design (a tall 4:7 one on a phone held upright). One unit = 2000 design px; card is 1.6 x 0.9 (0.8 x 1.4).
 export { W, H }
 const T = 0.005
 const U = W / CARD.w
@@ -185,7 +186,7 @@ export default function Postcard({ card, day, ctrl, fontsReady, editing, editabl
 
   const T_ = useMemo(() => {
     const writing = canvas(CARD.w * K, CARD.h * K)
-    const art = canvas(1600, 900)
+    const art = portrait ? canvas(1200, 2100) : canvas(1600, 900)
     const fields = Object.fromEntries(FIELD_KEYS.map((k) => {
       const c = canvas(FIELDS[k].box[2] - FIELDS[k].box[0], FIELDS[k].box[3] - FIELDS[k].box[1])
       const t = tex(c, gl)
@@ -216,7 +217,9 @@ export default function Postcard({ card, day, ctrl, fontsReady, editing, editabl
     const relief = image(RELIEF)
     relief.ready.then((img) => {
       if (!img) return
-      const t = tex(img, gl, { color: false })
+      let src = img
+      if (portrait) { src = canvas(CARD.w / 2, CARD.h / 2); paper(src.getContext('2d'), img, src.width, src.height) } // the paper's grain, turned with the card
+      const t = tex(src, gl, { color: false })
       mats.art.bumpMap = t; mats.writing.bumpMap = t
       mats.art.needsUpdate = true; mats.writing.needsUpdate = true
     })
@@ -242,15 +245,16 @@ export default function Postcard({ card, day, ctrl, fontsReady, editing, editabl
   // storage is sized once), and the old one is let go.
   useEffect(() => {
     let live = true
-    const paint = (img) => {
-      if (!img) drawPlaceholderArt(T_.artCanvas.getContext('2d'), day)
+    const paint = (img, stock) => {
+      if (portrait) drawPortraitArt(T_.artCanvas, day, img, stock)
+      else if (!img) drawPlaceholderArt(T_.artCanvas.getContext('2d'), day)
       const old = mats.art.map
-      mats.art.map = tex(img ? fit(img) : T_.artCanvas, gl)
+      mats.art.map = tex(img && !portrait ? fit(img) : T_.artCanvas, gl)
       if (old !== T_.art) old.dispose()
       setReady((r) => ({ ...r, art: true }))
     }
     if (!day.art) paint(null)
-    else image(day.art).ready.then((img) => live && paint(img))
+    else Promise.all([image(day.art).ready, image(STOCK).ready]).then(([img, stock]) => live && paint(img, stock))
     return () => { live = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [day, T_, mats, gl, !day.art && fontsReady])
@@ -269,6 +273,7 @@ export default function Postcard({ card, day, ctrl, fontsReady, editing, editabl
   useEffect(() => redraw('t'), [card.t, editing === 't', editable, fontsReady, T_]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => redraw('m'), [card.m, editing === 'm', editable, fontsReady, T_]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => redraw('f'), [card.f, editing === 'f', editable, fontsReady, T_]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => redraw('s'), [card.s.join(), editable, T_]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // dev only: where a point on the writing side is on screen (for scripted recordings)
   if (import.meta.env.DEV) {
@@ -368,16 +373,17 @@ export default function Postcard({ card, day, ctrl, fontsReady, editing, editabl
   const onArt = tapGuard(() => ctrl.flip())
   const onWriting = tapGuard((e) => {
     if (!editable) return ctrl.flip()
-    const z = zoneAt(...uvPx(e))
+    const z = zoneAt(...uvPx(e), card.s)
     if (z === 'stamps') return onStick()
+    if (z === 'blank') return // only the dashed stamp squares take a tap in the stamp corner
     // anywhere on the right half picks up the pen: the nearest line gets it
     const justStopped = performance.now() - (ctrl.blurAt || 0) < 350
     if (!justStopped || z !== ctrl.editing) onField(z)
   })
   const hoverWriting = (e) => {
     if (!editable || ctrl.drag) return
-    const z = zoneAt(...uvPx(e))
-    hover(z === 'stamps' ? (card.s.includes(null) ? 'pointer' : null) : 'text')
+    const z = zoneAt(...uvPx(e), card.s)
+    hover(z === 'stamps' ? 'pointer' : z === 'blank' ? null : 'text')
   }
   const none = () => null
 

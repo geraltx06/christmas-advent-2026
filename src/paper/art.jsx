@@ -24,6 +24,7 @@ export function smallImage(src, w, h) {
   if (!cache.has(key)) {
     cache.set(key, new Promise((resolve) => {
       const img = new Image()
+      img.crossOrigin = 'anonymous' // uploaded art lives on another host
       img.onload = () => {
         const c = document.createElement('canvas')
         c.width = w; c.height = h

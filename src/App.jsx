@@ -1,16 +1,16 @@
-import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Stage from './Stage'
-import StampBook, { warmAlbum } from './album/StampBook'
+import Inspector from './album/Inspector'
 import { createControls } from './lib/controls'
-import { small } from './lib/device'
 import { DAYS } from './lib/days'
 import { encodeCard, decodeCard } from './lib/share'
 import { inbox as readInbox, file as fileMail, merge as mergeMail } from './lib/inbox'
 import { collected, SLOTS as BOOK } from './album/stamps'
 import StampArt from './album/StampArt'
 import Unwrap from './album/Unwrap'
-import { checkIn, forPosting, sync } from './lib/collection'
-import { api, tz, say } from './lib/api'
+import { checkIn, firstReveal, forPosting, sync } from './lib/collection'
+import { api, tz, say, DIRECTOR } from './lib/api'
+import { portrait } from './lib/device'
 import { AREAS } from './paper/mailroom'
 import { hasMusic, warmMusic, toggleMusic } from './lib/music'
 import { NO_STAMPS, messageFits } from './lib/card'
@@ -20,8 +20,8 @@ import { NO_STAMPS, messageFits } from './lib/card'
 // k/ti/b/n are the old polaroid's film or song pick, kept in links but not on the new card.
 const startDay = () => Math.min(12, Math.max(1, Number(new URLSearchParams(location.search).get('day')) || 1))
 const BLANK = { d: 1, t: '', f: '', m: '', s: NO_STAMPS, k: 'movie', ti: '', b: '', n: '' }
-// the message limit is from the design ("around 100 characters"); the lines fit about twice that
-const LIMIT = { t: 24, f: 24, m: 100 }
+// the note is capped at 600 to match the server (api/cards.js) and the database; it also has to fit the card's lines
+const LIMIT = { t: 24, f: 24, m: 600 }
 // Tab walks the card like you would with a pen
 const ORDER = ['t', 'm', 'f']
 // a card from the server (embedded in its /c/ page, or fetched), in the app's own shape
@@ -40,7 +40,7 @@ const easeIn = (t) => t * t * t, easeOut = (t) => 1 - (1 - t) ** 3
 // what each department of the post office says when you look closer
 const DEPT = {
   gallery: { line: () => 'A postcard for each of the twelve days.', cta: 'Write today\'s card' },
-  registry: { line: () => `${collected()} of 36 stamps.`, cta: 'Open the stamp book' },
+  registry: { line: () => `${collected()} of 36 stamps. Tap one to look closer.` },
   dispatch: { line: () => '', cta: 'Write a postcard' },
   incoming: { line: (n) => (n > 1 ? `${n} postcards are waiting in the pigeonholes.` : 'A letter is waiting.'), cta: 'Open the newest' },
 }
@@ -59,9 +59,7 @@ export default function App() {
   const [unwraps, setUnwraps] = useState([]) // new stamps waiting to be unwrapped, one present at a time
   const [drawer, setDrawer] = useState(false) // your stamps, to pick one for the card
   const [, setBook] = useState(0) // bumped when the collection changes, so the book redraws
-  const [albumBuilt, setAlbumBuilt] = useState(false)
-  const [album, setAlbum] = useState(() => location.hash === '#album' || import.meta.env.VITE_OPEN_ALBUM === '1')
-  const [albumFocus, setAlbumFocus] = useState(null)
+  const [inspect, setInspect] = useState(null) // { index, rect }: a stamp lifted off the board to look at
   // where you are: the village (card in hand, mailbox outside) or inside the post office, either
   // looking around ('room') or at the desk with a card in hand ('desk')
   const [place, setPlace] = useState('mailroom')
@@ -137,11 +135,16 @@ export default function App() {
     setDrawer(false)
   }
   const peel = (i) => setCard((c) => ({ ...c, s: c.s.map((x, j) => (j === i ? null : x)) }))
-  // new stamps arrive as a present to unwrap
+  // new stamps arrive as a present to unwrap, once ever for each stamp (the admin stage can replay them)
   const announce = (ids, from) => {
-    const stamps = ids.map((id) => BOOK.find((b) => b.id === id)).filter(Boolean)
-    if (!stamps.length) return
+    if (!ids.length) return
     setBook((n) => n + 1)
+    const fresh = DIRECTOR ? ids : firstReveal(ids)
+    // back in the book, but already unwrapped before: straight onto the board
+    const quiet = ids.filter((id) => !fresh.includes(id))
+    if (quiet.length) ctrl.mailroom?.hangStamps(quiet).then((hang) => hang?.()).catch(() => {})
+    const stamps = fresh.map((id) => BOOK.find((b) => b.id === id)).filter(Boolean)
+    if (!stamps.length) return
     setUnwraps((q) => [...q, { stamps, from, key: Date.now() + Math.random() }])
   }
   const unwrapped = useCallback(() => setUnwraps((q) => q.slice(1)), [])
@@ -172,7 +175,6 @@ export default function App() {
   const route = useCallback(async () => {
     clearTimers()
     const h = location.hash.slice(1)
-    if (h === 'album') setAlbum(true) // the stamp book opens over a normal compose scene
     const inside = placeRef.current === 'mailroom'
     lastPath.current = location.pathname
     const pid = !h.startsWith('c-') && location.pathname.match(CARD_PATH)?.[1]
@@ -227,6 +229,12 @@ export default function App() {
     if (!fontsReady) return
     let live = true
     Promise.race([Promise.all([(ctrl.mailroom || ctrl.diorama)?.ready, ctrl.cardReady]), new Promise((r) => setTimeout(r, 8000))])
+      .then(() => {
+        // The room sits hidden until the curtains move, and showing it makes the browser paint and upload every
+        // sheet at once: a stall right as they open. Show it now, behind the shut curtains, and let it settle first.
+        ctrl.mailroom?.el.classList.add('shown')
+        return new Promise((r) => setTimeout(r, 700))
+      })
       .then(() => requestAnimationFrame(() => requestAnimationFrame(() => live && setStaged(true))))
     return () => { live = false }
   }, [fontsReady, ctrl])
@@ -239,12 +247,9 @@ export default function App() {
     if (placeRef.current === 'mailroom' && m) { m.enter().then(() => m.setEnabled(stationRef.current === 'room')) }
     // the card comes on once the curtains are well on their way
     const cue = setTimeout(() => { ctrl.held = false; route() }, ctrl.diorama ? 900 : 0)
-    // once the curtains and the card have settled, get the stamp book's pictures ready in the background
-    // and build the book itself, hidden, so opening it is instant
-    // (not on phones: it waits until it's opened, to save memory)
-    const warm = setTimeout(() => { if (!small) { warmAlbum(); startTransition(() => setAlbumBuilt(true)) } }, 4000)
     // checking in: the post office hands you the day stamps that are open where you are
     const checkin = setTimeout(async () => {
+      if (DIRECTOR) return
       try {
         const me = await api('me', { body: { tz: tz() } })
         mergeMail(me.mail); refreshMail()
@@ -258,7 +263,7 @@ export default function App() {
     window.addEventListener('hashchange', route)
     window.addEventListener('popstate', pop)
     return () => {
-      clearTimeout(cue); clearTimeout(warm); clearTimeout(checkin); clearTimeout(office)
+      clearTimeout(cue); clearTimeout(checkin); clearTimeout(office)
       window.removeEventListener('hashchange', route); window.removeEventListener('popstate', pop)
     }
   }, [staged, route, ctrl, refreshMail])
@@ -274,7 +279,7 @@ export default function App() {
       return
     }
     if (!card.s.some(Boolean)) {
-      setNotice('It needs a stamp first: tap the stamp corner of the card.')
+      setNotice('It needs a stamp first: tap a dashed stamp square on the card.')
       later(3200, () => setNotice(''))
       ctrl.show('writing')
       return
@@ -315,7 +320,7 @@ export default function App() {
     })
   }
   ctrl.onMailbox = staged && mode === 'compose' && !going && (place === 'village' || station === 'desk') ? post : null
-  ctrl.onCottage = staged && place === 'village' && !going && !album ? () => enter() : null
+  ctrl.onCottage = staged && place === 'village' && !going ? () => enter() : null
 
   // ---------- the post office ----------
   // a wash of light the stage passes through between the two sets
@@ -441,7 +446,12 @@ export default function App() {
     toStation('desk')
     goCard(item)
   }
-  const openAlbumAt = (id) => { setAlbumFocus(id || null); history.replaceState(null, '', '#album'); setAlbum(true) }
+  // a stamp on the board: first the camera goes up to the board, then a tap lifts the stamp into an overlay
+  const inspectStamp = (id) => {
+    const m = ctrl.mailroom
+    if (m?.focused !== 'registry') return lookAt('registry')
+    setInspect({ index: BOOK.findIndex((s) => s.id === id), rect: m.frameRect(id) })
+  }
   ctrl.onRoomAction = (kind, arg = {}) => {
     if (goingRef.current) return
     if (kind === 'focus') return setRoomFocus(arg.id)
@@ -451,12 +461,11 @@ export default function App() {
       return toggleMusic().then((on) => ctrl.mailroom?.setPlaying(on))
     }
     if (kind === 'compose') return atDesk({ day: arg.day })
-    if (kind === 'stamp') return openAlbumAt(arg.id)
-    if (kind === 'album') return openAlbumAt(null)
+    if (kind === 'stamp') return inspectStamp(arg.id)
     if (kind === 'mail') return openMail(arg.day)
     if (kind === 'postbox') return atDesk()
     if (kind === 'open') {
-      if (arg.id === 'registry') return openAlbumAt(null)
+      if (arg.id === 'registry') return
       if (arg.id === 'incoming') return openMail()
       return atDesk()
     }
@@ -467,7 +476,7 @@ export default function App() {
     if (place !== 'mailroom') return
     const key = (e) => {
       // (an Escape that just ended writing on the card belongs to the card)
-      if (e.key !== 'Escape' || album || editingRef.current || e.target.closest?.('textarea, input')) return
+      if (e.key !== 'Escape' || inspect || editingRef.current || e.target.closest?.('textarea, input')) return
       if (drawer) setDrawer(false)
       else if (station === 'desk' && !ctrl.lifted) putDown()
       else if (station === 'room' && roomFocus) lookAt(null)
@@ -498,12 +507,19 @@ export default function App() {
   const mine = BOOK.filter((b) => b.got)
   const canStamp = drawer && staged && !going && !inRoom && mode === 'compose' && !posted
 
-  const openAlbum = () => openAlbumAt(null)
-  const closeAlbum = () => { history.replaceState(null, '', location.pathname + location.search); setAlbum(false) }
+  if (DIRECTOR) window.__director = {
+    ready: staged && !going,
+    unwrap: (ids, from) => announce(ids, from),
+    focus: (id) => { if (inRoom) lookAt(id) },
+    outside: () => leave(), inside: () => enter(),
+    desk: (d) => atDesk({ day: d }), room: () => putDown(),
+    ring: () => ctrl.mailroom?.ring(), gulp: () => ctrl.mailroom?.gulp(),
+    music: () => ctrl.onRoomAction('music'),
+  }
 
   return (
-    <div className={`app ${mode} at-${place} ${place === 'mailroom' ? `station-${station}` : ''}`}>
-      <Stage ctrl={ctrl} paused={album || (inRoom && !going)} cardHidden={inRoom && !going} card={card} day={day} fontsReady={fontsReady}
+    <div className={`app ${mode} at-${place} ${place === 'mailroom' ? `station-${station}` : ''} ${busy || posted ? 'posting' : ''}`}>
+      <Stage ctrl={ctrl} paused={inRoom && !going} cardHidden={inRoom && !going} card={card} day={day} fontsReady={fontsReady}
         editing={editing} editable={mode === 'compose' && !posted}
         onField={startEditing} onStick={stick} onPeel={peel}>
         {place === 'mailroom' && station === 'desk' && !going && (
@@ -511,7 +527,7 @@ export default function App() {
             aria-label={mode === 'receive' ? 'Put it in the pigeonhole' : 'Put the card down'}>←</button>
         )}
 
-        {!album && staged && (
+        {staged && !(portrait && place === 'mailroom' && station === 'desk') && (
           <div className="corner-btns">
             {(place === 'village' ? (
               <button className="place-btn" onClick={enter} disabled={going} onPointerDown={(e) => e.stopPropagation()} aria-label="Go into the post office">
@@ -524,10 +540,6 @@ export default function App() {
                 <span>Outside</span>
               </button>
             ))}
-            <button className="book-btn" onClick={openAlbum} onPointerDown={(e) => e.stopPropagation()} aria-label="Open your stamp book">
-              <span className="mini-book">12</span>
-              <span>Stamps</span>
-            </button>
           </div>
         )}
 
@@ -536,7 +548,7 @@ export default function App() {
             <button className="x" onClick={() => lookAt(null)} aria-label="Step back">×</button>
             <p className="t">{AREAS[roomFocus].label}</p>
             {DEPT[roomFocus].line(mail.length) && <p className="l">{DEPT[roomFocus].line(mail.length)}</p>}
-            <button className="btn" onClick={() => ctrl.onRoomAction('open', { id: roomFocus })}>{DEPT[roomFocus].cta}</button>
+            {DEPT[roomFocus].cta && <button className="btn" onClick={() => ctrl.onRoomAction('open', { id: roomFocus })}>{DEPT[roomFocus].cta}</button>}
           </div>
         ) : (
           <nav className="dept-bar" aria-label="Departments" onPointerDown={(e) => e.stopPropagation()}>
@@ -544,18 +556,18 @@ export default function App() {
           </nav>
         ))}
 
+        {/* the tall card hides the post box, so on a phone posting is a button */}
+        {portrait && staged && !going && !posted && !editing && mode === 'compose' && (place === 'village' || station === 'desk') && (
+          <button className="btn post-btn" onClick={post} disabled={busy} onPointerDown={(e) => e.stopPropagation()}>Post it</button>
+        )}
+
         <textarea ref={field} className="ghost-input" aria-label={editing ? `Writing ${editing}` : 'Card text'}
           value={editing ? card[editing] : ''} onChange={onType} onKeyDown={onKey} onBlur={onBlur}
           autoComplete="off" spellCheck={false} />
 
         {mode === 'receive' ? (
           <div className="arrival">
-            <p className="from">A postcard from {card.f || 'someone'}</p>
-            <p className="meta">Day {day.n} of twelve · {day.line}</p>
-            <div className="row">
-              <button className="btn quiet" onClick={() => ctrl.flip()}>Turn it over</button>
-              <button className="btn" onClick={replyBack}>Send one back</button>
-            </div>
+            <button className="btn" onClick={replyBack}>Send one back</button>
           </div>
         ) : inRoom ? null : canStamp ? (
           <div className="dept-slip stamp-drawer" role="dialog" aria-label="Your stamps" onPointerDown={(e) => e.stopPropagation()}>
@@ -587,7 +599,7 @@ export default function App() {
         )}
       </Stage>
       {unwraps[0] && <Unwrap key={unwraps[0].key} stamps={unwraps[0].stamps} from={unwraps[0].from} board={ctrl.mailroom} onDone={unwrapped} />}
-      {(album || albumBuilt) && <StampBook key={collected()} open={album} onClose={closeAlbum} focus={album ? albumFocus : null} />}
+      {inspect && <Inspector start={inspect} rectFor={(id) => ctrl.mailroom?.frameRect(id)} onClose={() => setInspect(null)} />}
     </div>
   )
 }

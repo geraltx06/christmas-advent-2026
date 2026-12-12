@@ -7,7 +7,7 @@ A 3D postcard advent calendar. Vite + React + React Three Fiber.
 
 - `public/art/day-NN.jpg`: art side for each day, landscape 16:9 at 3200x1800 (the design's 2x export). Register it in `src/lib/days.js`. Day 1 is Mayank's "Ho Ho Hopefully You're Having Fun" airmail design.
 - `public/art/card/`: the card stock. `stock.jpg` is Texturelabs Paper 234 at 50% over #FBF3EB (how the design composes it), `relief.jpg` is the same paper as a bump map.
-- `src/lib/card.js`: the writing side, measured off the design in its 3200x1800 pixels: lines, labels, field boxes, the three stamp slots and their tilt, and fonts (stand-ins: Coming Soon for handwriting, Courier Prime for the labels; swap `HAND` / `TYPE` once the real ones are in). The message limit is `LIMIT.m` in `src/App.jsx` (100 characters, from the design).
+- `src/lib/card.js`: the writing side, measured off the design in its 3200x1800 pixels: lines, labels, field boxes, the three stamp slots and their tilt, and fonts (stand-ins: Coming Soon for handwriting, Courier Prime for the labels; swap `HAND` / `TYPE` once the real ones are in). The message limit is `LIMIT.m` in `src/App.jsx` (600 characters, matching the server and the database; longer notes are set a little smaller to fit the card's lines).
 - `src/lib/bend.js`: paper flex in the vertex shader, shared by every mesh on the card, plus the sharper texture sampling.
 - `src/lib/days.js`: unlock dates (guess: Dec 14 to 25). `?day=N` opens a blank card on day N.
 - `src/lib/share.js`: the whole card lives in the link (`#c-...`), no backend.

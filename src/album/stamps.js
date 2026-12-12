@@ -55,7 +55,9 @@ const DOODLES = [
 ]
 
 // Finished stamp art, by day. Drop a 4:5 image in public/art/stamps/ and list it here.
-const FACES = { 2: 'art/stamps/day-02.jpg' }
+const FACES = { 2: 'art/stamps/day-02.jpg', 12: 'art/stamps/day-12.jpg' }
+// faces that already carry their own lettering: the book doesn't print its numeral and imprint over them
+const PRINTED = new Set([12])
 
 const date = (d) => new Date(2026, 11, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 
@@ -67,7 +69,7 @@ function make() {
       id: `day-${n}`, set: 'Day stamps', name: line, short: `Day ${ROMAN[i]}`, value: ROMAN[i],
       motif, ink, style, note, art: n === 1 ? 'art/day-01.jpg' : null,
       // finished stamp artwork (portrait 4:5, full bleed); the perforated paper edge is added in code
-      face: FACES[n] || null, artist: FACES[n] ? 'Mayank' : null,
+      face: FACES[n] || null, printed: PRINTED.has(n), artist: FACES[n] ? 'Mayank' : null,
       how: `Comes on every card sent on day ${n}, ${date(13 + n)}.`,
       hint: `Opens on ${date(13 + n)}. Visit that day to collect it.`,
     })

@@ -1,9 +1,10 @@
-// Inspect view: the tapped stamp flies out of its sleeve to the middle of the screen, with
+// Inspect view: the tapped stamp flies off the board to the middle of the screen, with
 // its neighbours peeking either side and a little paper note underneath. Swipe sideways for
-// the next stamp, swipe down or tap outside to tuck it back into the book.
+// the next stamp, swipe down or tap outside to put it back.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import StampArt from './StampArt'
 import { SLOTS, shownName, shownShort } from './stamps'
+import './album.css'
 
 const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 const EASE = 'cubic-bezier(.2,.8,.2,1)'
@@ -59,7 +60,7 @@ function Note({ slot, n }) {
   )
 }
 
-export default function Inspector({ start, rectFor, onClose, onFocus }) {
+export default function Inspector({ start, rectFor, onClose }) {
   const { S, step } = useSize()
   const [idx, setIdx] = useState(start.index)
   const [closing, setClosing] = useState(false)
@@ -75,7 +76,7 @@ export default function Inspector({ start, rectFor, onClose, onFocus }) {
   // fly in from the sleeve
   useLayoutEffect(() => {
     const el = lift.current
-    if (!el || reduced) return
+    if (!el || reduced || !start.rect) return
     const to = el.getBoundingClientRect()
     const r = start.rect
     const sx = r.width / to.width
@@ -88,7 +89,7 @@ export default function Inspector({ start, rectFor, onClose, onFocus }) {
     })
   }, [])
 
-  useEffect(() => { onFocus?.(SLOTS[idx].id); tiltBox.current = null }, [idx])
+  useEffect(() => { tiltBox.current = null }, [idx])
   useEffect(() => () => cancelAnimationFrame(tiltRaf.current), [])
 
   const close = () => {

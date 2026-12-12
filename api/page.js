@@ -25,7 +25,7 @@ export async function GET(req) {
   const title = !card || ['recalled', 'removed'].includes(card.status) ? 'Twelve Days'
     : live ? `A postcard from ${card.from_name}` : 'A postcard is on its way'
   const desc = day ? `Day ${card.day_n} of Twelve Days · ${day.line}` : 'Postcards for the twelve days of Christmas'
-  const image = `${origin}/${day?.art_path || 'art/day-01.jpg'}`
+  const image = new URL(day?.art_path || 'art/day-01.jpg', origin + '/').href
   const head = `
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(desc)}">

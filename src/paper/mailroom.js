@@ -397,6 +397,7 @@ export function createMailroom(root, { onAction } = {}) {
         sp.el.classList.remove('landed'); void sp.el.offsetWidth; sp.el.classList.add('landed')
       })
     },
+    ring, gulp,
     setPlaying(v) { vinyl.classList.toggle('spinning', v); juke.el?.setAttribute('aria-label', v ? 'Pause the music' : 'Play the music') },
     mailboxSlot: slotPoint,
     slotEuler: () => (slotTarget === 'postbox' ? [-0.1, 0.15, 0] : [0, 0, 0]),

@@ -700,7 +700,7 @@ export function jukebox() {
     cardR(-40, -118, 12, 12, '#6e1d1d', T.hair, rnd, { amp: 0.2, grain: 0.3 }), cardR(28, -118, 12, 12, '#6e1d1d', T.hair, rnd, { amp: 0.2, grain: 0.3 }),
     ...[31, 34.5, 38].map((x) => line(`M${x} -115L${x} -109`, '#e8795c', 1.6)),
     cardR(-20, -120, 40, 13, GOLD, T.thin, rnd, { amp: 0.2, grain: 0.4 }),
-    text(0, -110.5, 'Mailroom', { size: 7, fill: INK, weight: 700, spacing: 0.6 }),
+    text(0, -110.5, 'Jukebox', { size: 7, fill: INK, weight: 700, spacing: 0.6 }),
     // the speaker: cream light tube round a lattice, chrome scrolls and the star medallion
     card('M-42 -100L-42 -76Q-42 -34 0 -34Q42 -34 42 -76L42 -100Z', CREAM_T, T.thin, 0.4, [-42, -100, 84, 66]),
     cardR(-42, -104, 84, 8, CREAM_T, T.hair, rnd, { amp: 0.2, grain: 0.4 }),

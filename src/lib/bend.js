@@ -3,7 +3,8 @@ import * as THREE from 'three'
 // Paper flex, done on the GPU. Every mesh on the card (both faces, the edge, stamps, ink) has
 // its vertices in card space and runs through the same bend, so they all flex as one sheet and
 // the CPU never touches a vertex while the card turns.
-export const CARD_W = 1.6, CARD_H = 0.9
+import { portrait } from './device'
+export const CARD_W = portrait ? 0.8 : 1.6, CARD_H = portrait ? 1.4 : 0.9
 // x: flex across the width (from turning), y: flex across the height (from tipping), z: resting curl
 export const bend = { value: new THREE.Vector3(0, 0, 0.008) }
 const AX = 0.07, AY = 0.035

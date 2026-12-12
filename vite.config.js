@@ -8,6 +8,7 @@ const api = {
   configureServer(server) {
     Object.assign(process.env, loadEnv('development', process.cwd(), ''))
     server.middlewares.use(async (req, res, next) => {
+      if (req.url === '/admin') req.url = '/admin.html' // as vercel.json does
       const route = req.url.match(/^\/api\/(\w+)/)?.[1]
       if (!route || route.startsWith('_')) return next()
       try {
@@ -29,5 +30,5 @@ const api = {
 export default defineConfig({
   base: './',
   plugins: [react(), api],
-  build: { rollupOptions: { input: { main: 'index.html', paper: 'paper.html', mailroom: 'mailroom.html' } } },
+  build: { rollupOptions: { input: { main: 'index.html', paper: 'paper.html', mailroom: 'mailroom.html', admin: 'admin.html' } } },
 })

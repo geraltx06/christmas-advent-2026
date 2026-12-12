@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client'
 import App from './App.jsx'
+import { loadWorld } from './lib/world'
 import '@fontsource/coming-soon/400.css'
 import '@fontsource/courier-prime/400.css'
 import '@fontsource/caveat/500.css'
@@ -12,7 +13,7 @@ import '@fontsource/instrument-sans/500.css'
 import '@fontsource/instrument-sans/600.css'
 import './styles.css'
 
-createRoot(document.getElementById('root')).render(<App />)
+loadWorld().then(() => createRoot(document.getElementById('root')).render(<App />))
 
 // ?fps shows a small frame-rate meter (worst frame of each half second too), for checking smoothness on real devices
 if (new URLSearchParams(location.search).has('fps')) {

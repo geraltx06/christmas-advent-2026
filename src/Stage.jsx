@@ -3,6 +3,7 @@ import { Canvas, useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import Postcard from './Postcard'
 import Diorama, { PaperMailbox } from './Diorama'
+import { portrait } from './lib/device'
 
 const TAN = Math.tan(THREE.MathUtils.degToRad(15))
 
@@ -21,7 +22,15 @@ function Rig({ ctrl }) {
     }
     if (ctrl.zoom > 1.1) cy = -0.2 // receiving: the card sits higher, clear of the note below it
     // breathing room around the card (1 = card fills the frame); the upright-phone writing view keeps its close-up
-    const room = ctrl.editing && aspect < 1 ? 1 : 1.45
+    // (a wide screen shows the card a little closer than it used to: 1.45 left it floating small in the room)
+    let room = ctrl.editing && aspect < 1 ? 1 : aspect >= 1 && !ctrl.editing ? 1.15 : 1.45
+    if (portrait) {
+      // the tall card: nearly the phone's full width; while writing, close in on the lines and hold them
+      // in the upper half, clear of the keyboard
+      cx = 0; hh = 0.72; hw = ctrl.editing ? 0.36 : 0.4; room = ctrl.editing ? 1.05 : 1.2
+      cy = ctrl.zoom > 1.1 ? -0.28 : -0.07
+      if (ctrl.editing) cy = -0.21 - 0.2 * ((2 * hw * room) / aspect) // (a little lower, clear of the back arrow)
+    }
     const z = Math.max(hh / TAN, hw / (TAN * aspect)) * ctrl.zoom * room
     const k = Math.min(1, dt * 5)
     aim.set(cx, cy, 0)
@@ -123,6 +132,8 @@ export default function Stage({ ctrl, children, paused, cardHidden = false, ...c
   return (
     <div className={`stage ${cardHidden ? 'card-hidden' : ''}`} ref={wrap}>
       <Diorama ctrl={ctrl} />
+      {/* when a card is open, the room behind it softens and dims, like a sheet of glass over the scene */}
+      <div className="scrim" />
       <Canvas
         className="card-canvas"
         frameloop={paused ? 'never' : 'always'}
