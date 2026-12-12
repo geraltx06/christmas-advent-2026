@@ -6,16 +6,13 @@ A 3D postcard advent calendar. Vite + React + React Three Fiber.
     npm run dev
 
 - `public/art/day-NN.jpg`: art side for each day, landscape 16:9 at 3200x1800 (the design's 2x export). Register it in `src/lib/days.js`. Day 1 is Mayank's "Ho Ho Hopefully You're Having Fun" airmail design.
-- `public/art/card/`: the card stock. `stock.jpg` is Texturelabs Paper 234 at 50% over #FBF3EB (how the design composes it), `relief.jpg` is the same paper as a bump map, `stamp-cat.png` is the cat stamp's picture panel.
+- `public/art/card/`: the card stock. `stock.jpg` is Texturelabs Paper 234 at 50% over #FBF3EB (how the design composes it), `relief.jpg` is the same paper as a bump map.
 - `src/lib/card.js`: the writing side, measured off the design in its 3200x1800 pixels: lines, labels, field boxes, the three stamp slots and their tilt, and fonts (stand-ins: Coming Soon for handwriting, Courier Prime for the labels; swap `HAND` / `TYPE` once the real ones are in). The message limit is `LIMIT.m` in `src/App.jsx` (100 characters, from the design).
 - `src/lib/bend.js`: paper flex in the vertex shader, shared by every mesh on the card, plus the sharper texture sampling.
-- `src/lib/days.js`: unlock dates (guess: Dec 14 to 25) and the `PREVIEW_ALL` switch. `?day=N` opens a blank card on day N.
+- `src/lib/days.js`: unlock dates (guess: Dec 14 to 25). `?day=N` opens a blank card on day N.
 - `src/lib/share.js`: the whole card lives in the link (`#c-...`), no backend.
 - `src/Postcard.jsx`: the card, stamps (tap the empty corner to stick one on, tap a stamp to peel it off, up to three), mailbox flight.
 - `src/paper/`: the paper-cut theatre behind the card (SVG layers, no WebGL). `paper.html` shows the diorama on its own; `?parallax=off` holds it still.
-
-## Credits
-
 
 ## Stamp book
 
@@ -29,8 +26,9 @@ A spiral-bound leather album with clear sleeve pages that holds every stamp. Tap
 
 ## Post office
 
-A paper-theatre post office behind the village's cottage. Tap the cottage with the green "POST OFFICE" board, or the "Post office" button; the room's door or "Outside" takes you back. `mailroom.html` shows the room on its own (`?fps` adds a frame-rate meter, `?painttime` logs how long each sheet takes to paint).
+The app opens in a paper-theatre post office; the room's door or "Outside" takes you to the village, and the cottage with the green "POST OFFICE" board or the "Post office" button brings you back. `mailroom.html` shows the room on its own (`?fps` adds a frame-rate meter, `?painttime` logs how long each sheet takes to paint).
 
+- The jukebox by the postcard stand plays and pauses the music: paste a YouTube playlist id into `PLAYLIST` in `src/lib/music.js`.
 - Four departments: Postcard Gallery (a card for each day; tap one to write it at the desk), Royal Stamp Registry (every stamp in the book; tap one to open the book at it), Dispatch Desk (write, then tap the red pillar box to post) and Incoming Mail (received cards wait in the pigeonhole for their day).
 - `src/paper/room.js`: the room camera. Every wall, floor strip and object is a flat sheet of card at its own depth, painted once to a canvas and only moved by transforms.
 - `src/paper/mailroom.js`: lays the room out: back wall and window, side wings, floor ground rows, ceiling borders, then the furniture front to back.

@@ -5,9 +5,10 @@
 //   dispatch  the desk, where cards are written
 //   incoming  the pigeonholes, the noticeboard, the post box
 // createMailroom(root) returns the API the app drives (see the bottom of the file).
-import { h, C, cut, n1, seeded, shade, vary } from './paper'
+import { h, C, cut, n1, seeded } from './paper'
 import * as O from './objects'
 import * as M from './mailroom-objects'
+const { RECORD } = M
 import { createRoom, ease } from './room'
 import { stampSVGs, motifs, smallImage, OUTLINE } from './art'
 import { SLOTS } from '../album/stamps'
@@ -15,7 +16,6 @@ import './room.css'
 import { DAYS } from '../lib/days'
 
 const { T } = M
-const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 const pct = (v, a, b) => `${(((v - a) / (b - a)) * 100).toFixed(3)}%`
 
 // depth of each department's sheet, and where things stand
@@ -101,7 +101,7 @@ export function createMailroom(root, { onAction } = {}) {
     const l = side === 'left', span = l ? edge - left(D) + 10 : rightEdge(D) - edge + 10
     const L = room.flat(`wing-${side}-${D}`, D, l ? [edge - span, top - 20, edge + 52, FLOOR(D) + 60] : [edge - 14, top - 20, edge + span, FLOOR(D) + 60], { q: 0.9 })
     // nearer wings stand darker against the lit back wall, so the room steps back in layers
-    L.add(M.createWing({ side, edge, D, span, top, seed, things, tone: -0.06 - (1 - D) * 0.6 }))
+    L.add(M.createWing({ side, edge, D, span, top, seed, things, tone: -0.04 - (1 - D) * 0.3 }))
     return L
   }
   ground(0.985)
@@ -149,7 +149,7 @@ export function createMailroom(root, { onAction } = {}) {
   ground(0.9)
   wing('left', 0.9, 322, 22, [], 60)
   const right = wing('right', 0.9, 1292, 23, [M.createDoor({ x: 1326, y: FLOOR(0.9) - 300, w: 100, hh: 300 })], 60)
-  const door = room.area(right, 'door', [1300, FLOOR(0.9) - 332, 1446, FLOOR(0.9)], { label: 'Go back outside' })
+  room.area(right, 'door', [1300, FLOOR(0.9) - 332, 1446, FLOOR(0.9)], { label: 'Go back outside' })
   addLive(right, 'area-glow', 1290, FLOOR(0.9) - 360, 170, 380).dataset.for = 'door'
   border(0.85, 110, 43)
   ground(0.82)
@@ -172,6 +172,12 @@ export function createMailroom(root, { onAction } = {}) {
     return sp
   })
   gal.add(stand.ledgeG)
+
+  // ---------- jukebox: tap it to play or pause the music (a live disc spins over its painted record) ----------
+  const JS = 1.2 // the jukebox's size
+  const jb = room.flat('jukebox', 0.7, [-10, 330, 190, 740])
+  const juke = room.sprite(jb, 'jukebox', h('g', { transform: `translate(80 ${FLOOR(0.7)}) scale(${JS})` }, M.jukebox()), { shadow: T.big, label: 'Play the music', pad: 8, hover: 'none' })
+  const vinyl = addLive(jb, 'vinyl', 80 + (RECORD[0] - RECORD[2]) * JS, FLOOR(0.7) + (RECORD[1] - RECORD[2]) * JS, 2 * RECORD[2] * JS, 2 * RECORD[2] * JS)
   ground(0.66)
 
   // ---------- post box ----------
@@ -191,7 +197,7 @@ export function createMailroom(root, { onAction } = {}) {
     for (const [x, y] of tops.slice(1, -1)) hang.add(M.bow(x, y - 4, 18))
     for (const x of LANTERNS) hang.add(h('g', { filter: cut(T.big), transform: `translate(${x} 196)` }, M.hangingLantern(170)))
   }
-  const dispatchSign = room.sprite(hang, 'sign:dispatch', h('g', { transform: 'translate(800 150)' }, M.hangingSign(110, '', { color: M.POSTRED, len: 120 })),
+  room.sprite(hang, 'sign:dispatch', h('g', { transform: 'translate(800 150)' }, M.hangingSign(110, '', { color: M.POSTRED, len: 120 })),
     { shadow: T.big, area: 'dispatch', hover: 'swing', role: 'img', pad: 10 })
   for (const x of LANTERNS) addLive(hang, 'lantern-glow', x - 44, 148, 88, 88)
   hangLights.forEach(([x, y], i) => i % 3 === 0 && addLive(hang, `twinkle t${i % 5}`, x - 11, y - 11, 22, 22))
@@ -231,11 +237,7 @@ export function createMailroom(root, { onAction } = {}) {
     put(1005, y + 1, M.inkAndQuill())
     put(1050, y, M.mug())
   }
-  // the record: tap it to play or pause the music (a live disc spins over the painted one)
-  const record = room.sprite(desk, 'record', h('g', { transform: `translate(578 ${deskTop - 4})` }, M.recordStand()),
-    { shadow: T.mid, label: 'Play the music', pad: 8, hover: 'none' })
-  const vinyl = addLive(desk, 'vinyl', 578 - 34, deskTop - 4 - 48 - 34, 68, 68)
-  const blank = room.sprite(desk, 'desk-card', h('g', { transform: `translate(944 ${deskTop - 2})` },
+  room.sprite(desk, 'desk-card', h('g', { transform: `translate(944 ${deskTop - 2})` },
     h('path', { d: 'M-40 0L-30 -16L40 -16L46 0Z', fill: M.PAPER }), h('path', { d: 'M-40 0L-30 -16L40 -16L46 0Z', fill: 'url(#paper-grain)', opacity: 0.5 }),
     h('rect', { x: 22, y: -14, width: 12, height: 9, fill: '#b3262d', transform: 'skewX(-20)' }),
     h('path', { d: 'M-24 -6L10 -6M-26 -2L4 -2', stroke: '#6a5a3a', 'stroke-width': 0.8, opacity: 0.5 })),
@@ -289,7 +291,7 @@ export function createMailroom(root, { onAction } = {}) {
   room.onSprite = (id) => {
     const [kind, arg] = id.split(':')
     if (kind === 'bell') return ring()
-    if (kind === 'record') return onAction?.('music')
+    if (kind === 'jukebox') return onAction?.('music')
     if (kind === 'card') return onAction?.('compose', { day: +arg, from: room.rectOf(id) })
     if (kind === 'stamp') return onAction?.('stamp', { id: arg })
     if (kind === 'album') return onAction?.('album')
@@ -370,7 +372,7 @@ export function createMailroom(root, { onAction } = {}) {
     get inbox() { return inbox },
     // the postcard's way in and out (the app's flight code reads these like the village mailbox)
     setSlot(target) { slotTarget = target },
-    setPlaying(v) { vinyl.classList.toggle('spinning', v); record.el?.setAttribute('aria-label', v ? 'Pause the music' : 'Play the music') },
+    setPlaying(v) { vinyl.classList.toggle('spinning', v); juke.el?.setAttribute('aria-label', v ? 'Pause the music' : 'Play the music') },
     mailboxSlot: slotPoint,
     slotEuler: () => (slotTarget === 'postbox' ? [-0.1, 0.15, 0] : [0, 0, 0]),
     hitMailbox(px, py) {
@@ -383,6 +385,5 @@ export function createMailroom(root, { onAction } = {}) {
     rectOf: (id) => room.rectOf(id),
     destroy() { room.destroy() },
   }
-  void dispatchSign; void blank; void door; void reduced; void shade; void vary
   return api
 }

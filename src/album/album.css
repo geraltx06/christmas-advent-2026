@@ -21,7 +21,6 @@
 .album-stage { position: relative; display: grid; place-items: center; min-height: 0 }
 .album.open .album-stage { animation: book-land .7s cubic-bezier(.2, .8, .2, 1) both }
 @keyframes book-land { from { opacity: 0; transform: translateY(40px) scale(.96) } }
-.album-hint { position: absolute; bottom: 4px; left: 0; right: 0; text-align: center; margin: 0; font: italic 14px Fraunces, Georgia, serif; color: #b4a88f; pointer-events: none }
 
 /* no grabbing cursor on :active: cursor is inherited, so flipping it restyles every page and stamp
    on press and release (a dropped frame each time) */

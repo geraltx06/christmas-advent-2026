@@ -31,11 +31,6 @@ body { background: var(--night); color: var(--ink); font: 16px/1.5 "Instrument S
 .stage.grabbing { cursor: grabbing }
 .stage canvas { display: block }
 
-.brand { position: absolute; top: 20px; left: 24px; display: grid; color: #f4efe6; pointer-events: none; text-shadow: 0 2px 12px rgba(5, 10, 25, .8) }
-.brand .mark { font: 600 26px/1.1 Fraunces, Georgia, serif }
-.brand .sub { font: italic 15px Fraunces, Georgia, serif; color: #b9c3db }
-.credit { position: absolute; right: 10px; bottom: 3px; margin: 0; font-size: 11px; color: rgba(205, 214, 234, .7); text-shadow: 0 1px 6px rgba(5, 10, 25, .8) }
-.credit a { color: inherit }
 
 .hint { margin: 0; color: #c3cbe0; font-size: 14px }
 .hint.floating { position: absolute; left: 50%; transform: translateX(-50%); bottom: 20px; text-align: center; pointer-events: none; padding: 8px 16px;
@@ -142,8 +137,6 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--gold); outl
   .dept-bar button { padding: 10px 8px; font-size: 13.5px }
   .back-btn { top: 76px }
   .corner-btns { gap: 8px }
-  .brand { max-width: calc(100% - 180px) }
-  .brand .sub { font-size: 13.5px; line-height: 1.25 }
 }
 /* your stamps, laid out on a slip to pick from (it borrows the department slip's paper) */
 .stamp-drawer { width: min(520px, calc(100% - 28px)); animation-delay: 0s }
